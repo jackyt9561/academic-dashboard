@@ -349,43 +349,56 @@ export async function exportWholePageToPdf(
     import('jspdf'),
   ]);
 
-  const stagingContainer = document.createElement('div');
-  stagingContainer.setAttribute('data-theme', 'light');
-  stagingContainer.setAttribute('aria-hidden', 'true');
-  stagingContainer.style.cssText = [
+  const offscreenHost = document.createElement('div');
+  offscreenHost.setAttribute('aria-hidden', 'true');
+  offscreenHost.style.cssText = [
     'position: fixed',
     'left: -12000px',
     'top: 0',
     'width: 1200px',
+    'z-index: -1',
+    'pointer-events: none',
+    'overflow: visible',
+  ].join('; ');
+
+  const captureTarget = document.createElement('div');
+  captureTarget.setAttribute('data-theme', 'light');
+  captureTarget.style.cssText = [
+    'position: static',
+    'width: 1200px',
     'padding: 28px 32px',
     `background: ${WARM_PAPER_BG}`,
     `color: ${PRIMARY_INK}`,
-    'z-index: -1',
-    'pointer-events: none',
     'box-sizing: border-box',
   ].join('; ');
 
   for (const [prop, value] of LIGHT_THEME_VARIABLES) {
-    stagingContainer.style.setProperty(prop, value);
+    captureTarget.style.setProperty(prop, value);
   }
 
   const timestamp = formatExportTimestamp(new Date());
   const banner = createReferenceBanner(options, timestamp);
   const clonedContent = prepareClonedContent(sourceElement);
 
-  stagingContainer.appendChild(banner);
-  stagingContainer.appendChild(clonedContent);
-  document.body.appendChild(stagingContainer);
+  captureTarget.appendChild(banner);
+  captureTarget.appendChild(clonedContent);
+  offscreenHost.appendChild(captureTarget);
+  document.body.appendChild(offscreenHost);
 
   try {
     if (document.fonts?.ready) {
-      await document.fonts.ready;
+      await Promise.race([
+        document.fonts.ready,
+        new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+      ]);
     }
     await waitForNextFrame();
 
-    const fullCanvas = await domToCanvas(stagingContainer, {
+    const fullCanvas = await domToCanvas(captureTarget, {
       scale: 2,
       backgroundColor: WARM_PAPER_BG,
+      font: false,
+      timeout: 4000,
     });
 
     const fullWidthPx = fullCanvas.width;
@@ -507,6 +520,6 @@ export async function exportWholePageToPdf(
       : `${rawName}.pdf`;
     pdf.save(normalizedFileName);
   } finally {
-    stagingContainer.remove();
+    offscreenHost.remove();
   }
 }
