@@ -1,0 +1,353 @@
+import { useRef, useState } from 'react';
+import type React from 'react';
+import {
+  BookOpen,
+  Download,
+  FileDown,
+  Menu,
+  Moon,
+  Plus,
+  Settings,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
+import type { NavTab } from '../types';
+
+export interface SidebarNavItem {
+  id: NavTab;
+  label: string;
+  icon: React.ComponentType<{ size?: number }>;
+  count?: number;
+}
+
+export interface SidebarShellProps {
+  studentName: string;
+  semesterTitle: string;
+  navItems: SidebarNavItem[];
+  activeTab: NavTab;
+  collapsed: boolean;
+  theme: 'light' | 'dark';
+  isExportingPdf: boolean;
+  onToggleCollapsed: () => void;
+  onSetCollapsed: (collapsed: boolean) => void;
+  onSelectTab: (tab: NavTab) => void;
+  onOpenUploadTimetable: () => void;
+  onOpenWeightsManager: () => void;
+  onExportPdf: () => void;
+  onQuickExportJson: () => void;
+  onOpenSettings: () => void;
+  onToggleTheme: () => void;
+}
+
+const SIDEBAR_WIDTH = 248;
+const COLLAPSED_PILL_LEFT_PX = 10;
+const DRAG_THRESHOLD_PX = 5;
+const DRAG_SNAP_DELTA_PX = 24;
+
+interface DragSession {
+  pointerId: number;
+  startX: number;
+  startOpenPx: number;
+  hasDragged: boolean;
+  lastOpenPx: number;
+}
+
+export function SidebarShell({
+  studentName,
+  semesterTitle,
+  navItems,
+  activeTab,
+  collapsed,
+  theme,
+  isExportingPdf,
+  onToggleCollapsed,
+  onSetCollapsed,
+  onSelectTab,
+  onOpenUploadTimetable,
+  onOpenWeightsManager,
+  onExportPdf,
+  onQuickExportJson,
+  onOpenSettings,
+  onToggleTheme,
+}: SidebarShellProps) {
+  const [dragOpenPx, setDragOpenPx] = useState<number | null>(null);
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const isDragging = dragOpenPx !== null;
+  const dragProgress = isDragging ? dragOpenPx / SIDEBAR_WIDTH : collapsed ? 0 : 1;
+
+  const handlePillPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) {
+      return;
+    }
+    const startOpenPx = collapsed ? 0 : SIDEBAR_WIDTH;
+    dragSessionRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startOpenPx,
+      hasDragged: false,
+      lastOpenPx: startOpenPx,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors on synthetic events
+    }
+  };
+
+  const handlePillPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== e.pointerId) {
+      return;
+    }
+    const deltaX = e.clientX - session.startX;
+    if (!session.hasDragged && Math.abs(deltaX) < DRAG_THRESHOLD_PX) {
+      return;
+    }
+    session.hasDragged = true;
+    const clampedOpenPx = Math.max(
+      0,
+      Math.min(SIDEBAR_WIDTH, session.startOpenPx + deltaX),
+    );
+    session.lastOpenPx = clampedOpenPx;
+    setDragOpenPx(clampedOpenPx);
+  };
+
+  const handlePillPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== e.pointerId) {
+      return;
+    }
+    dragSessionRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    if (session.hasDragged) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+
+      const deltaX = e.clientX - session.startX;
+      if (session.startOpenPx > 0) {
+        const shouldCollapse =
+          deltaX <= -DRAG_SNAP_DELTA_PX || session.lastOpenPx < SIDEBAR_WIDTH * 0.72;
+        onSetCollapsed(shouldCollapse);
+      } else {
+        const shouldExpand =
+          deltaX >= DRAG_SNAP_DELTA_PX || session.lastOpenPx > SIDEBAR_WIDTH * 0.28;
+        onSetCollapsed(!shouldExpand);
+      }
+      setDragOpenPx(null);
+    }
+  };
+
+  const handlePillPointerCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== e.pointerId) {
+      return;
+    }
+    dragSessionRef.current = null;
+    setDragOpenPx(null);
+  };
+
+  const handlePillClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      e.preventDefault();
+      return;
+    }
+    onToggleCollapsed();
+  };
+
+  return (
+    <>
+      <div
+        className={`sidebar-backdrop ${!collapsed ? 'visible' : ''} ${isDragging ? 'dragging' : ''}`}
+        data-pdf-hide="true"
+        aria-hidden="true"
+        style={
+          isDragging
+            ? {
+                opacity: dragProgress,
+                pointerEvents: dragProgress > 0.05 ? 'auto' : 'none',
+              }
+            : undefined
+        }
+        onClick={() => onSetCollapsed(true)}
+      />
+
+      <div
+        className={`sidebar-rail ${collapsed ? 'collapsed' : ''} ${isDragging ? 'dragging' : ''}`}
+        data-pdf-hide="true"
+        style={isDragging ? { width: `${dragOpenPx}px` } : undefined}
+      >
+        <aside
+          id="workspace-sidebar"
+          className={`sidebar ${collapsed ? 'collapsed' : ''} ${isDragging ? 'dragging' : ''}`}
+          aria-label="Workspace navigation"
+          aria-hidden={collapsed && !isDragging}
+          inert={collapsed && !isDragging ? true : undefined}
+          style={
+            isDragging
+              ? { transform: `translateX(${dragOpenPx - SIDEBAR_WIDTH}px)` }
+              : undefined
+          }
+        >
+          <div className="workspace-brand">
+            <div className="brand-mark" aria-hidden="true">
+              <BookOpen size={16} strokeWidth={2.1} />
+            </div>
+            <div className="brand-meta">
+              <div className="brand-title">{studentName}</div>
+              <div className="brand-subtitle">{semesterTitle}</div>
+            </div>
+          </div>
+
+          <div className="sidebar-section-label">Workspace Views</div>
+          <nav className="nav-list">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  id={`nav-${item.id}`}
+                  className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                      onSetCollapsed(true);
+                    }
+                  }}
+                >
+                  <span className="nav-item-left">
+                    <Icon size={15} />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.count !== undefined && (
+                    <span className="nav-count">{item.count}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="sidebar-section-label" style={{ marginTop: 10 }}>
+            Quick Actions
+          </div>
+          <div className="nav-list">
+            <button
+              type="button"
+              className="nav-item"
+              id="sidebar-upload-tt"
+              onClick={onOpenUploadTimetable}
+            >
+              <span className="nav-item-left">
+                <Plus size={14} />
+                <span>Upload Timetable (AI)</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="sidebar-edit-weights"
+              onClick={onOpenWeightsManager}
+            >
+              <span className="nav-item-left">
+                <SlidersHorizontal size={14} />
+                <span>Edit Score Weights</span>
+              </span>
+            </button>
+          </div>
+
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              className="nav-item"
+              id="btn-export-pdf"
+              disabled={isExportingPdf}
+              onClick={onExportPdf}
+            >
+              <span className="nav-item-left">
+                <FileDown size={14} />
+                <span>
+                  {isExportingPdf ? 'Exporting PDF...' : 'Export Page as PDF'}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="btn-quick-export"
+              onClick={onQuickExportJson}
+            >
+              <span className="nav-item-left">
+                <Download size={14} />
+                <span>Export JSON Backup</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="btn-open-settings"
+              onClick={onOpenSettings}
+            >
+              <span className="nav-item-left">
+                <Settings size={14} />
+                <span>Backup & AI Settings</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="btn-toggle-theme"
+              onClick={onToggleTheme}
+            >
+              <span className="nav-item-left">
+                {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+                <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+              </span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <button
+        type="button"
+        id="btn-toggle-sidebar"
+        data-pdf-hide="true"
+        className={`sidebar-pill-toggle ${collapsed ? 'collapsed' : ''} ${isDragging ? 'dragging' : ''}`}
+        aria-label={collapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+        aria-expanded={!collapsed}
+        aria-controls="workspace-sidebar"
+        title={
+          collapsed
+            ? 'Expand sidebar (click or drag right)'
+            : 'Minimize sidebar (click or drag left)'
+        }
+        style={
+          isDragging
+            ? {
+                left: `${COLLAPSED_PILL_LEFT_PX + dragProgress * (SIDEBAR_WIDTH - COLLAPSED_PILL_LEFT_PX)}px`,
+                transform: `translateX(${-50 * dragProgress}%)`,
+              }
+            : undefined
+        }
+        onPointerDown={handlePillPointerDown}
+        onPointerMove={handlePillPointerMove}
+        onPointerUp={handlePillPointerUp}
+        onPointerCancel={handlePillPointerCancel}
+        onClick={handlePillClick}
+      >
+        <Menu size={15} />
+      </button>
+    </>
+  );
+}

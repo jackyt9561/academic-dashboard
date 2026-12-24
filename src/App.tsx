@@ -1,20 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Briefcase,
   CalendarClock,
   CalendarDays,
   ClipboardList,
-  Download,
+  FileDown,
   GraduationCap,
   LayoutDashboard,
-  Menu,
-  Moon,
+  Loader2,
   Plus,
-  Settings,
   SlidersHorizontal,
-  Sun,
-  X,
 } from 'lucide-react';
 import type {
   AcademicState,
@@ -36,6 +32,8 @@ import {
   toISODateOffset,
   validateImportedState,
 } from './utils/academicMath';
+import { exportWholePageToPdf } from './utils/exportPdf';
+import { SidebarShell, type SidebarNavItem } from './components/SidebarShell';
 import { TimetableSection } from './components/TimetableSection';
 import { SubjectsGallery } from './components/SubjectsGallery';
 import { AssignmentsDatabase } from './components/AssignmentsDatabase';
@@ -55,6 +53,7 @@ import {
 
 const STORAGE_KEY = 'studydesk_academic_state_v1';
 const THEME_KEY = 'studydesk_theme';
+const SIDEBAR_COLLAPSED_KEY = 'studydesk_sidebar_collapsed';
 
 const COLOR_CYCLE: Subject['colorTag'][] = [
   'sage',
@@ -83,7 +82,14 @@ function loadSavedState(): AcademicState {
 export function App() {
   const [state, setState] = useState<AcademicState>(loadSavedState);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+    return typeof window !== 'undefined' ? window.innerWidth <= 900 : false;
+  });
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const pageContainerRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
   });
@@ -134,6 +140,14 @@ export function App() {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+    } catch {
+      // ignore storage error
+    }
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -364,12 +378,7 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const navItems: Array<{
-    id: NavTab;
-    label: string;
-    icon: typeof LayoutDashboard;
-    count?: number;
-  }> = [
+  const navItems: SidebarNavItem[] = [
     { id: 'overview', label: 'All-in-One Overview', icon: LayoutDashboard },
     {
       id: 'timetable',
@@ -411,130 +420,52 @@ export function App() {
 
   const activeNavMeta = navItems.find((n) => n.id === activeTab) || navItems[0];
 
+  const handleExportPdf = async () => {
+    if (!pageContainerRef.current || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportWholePageToPdf(pageContainerRef.current, {
+        title: state.studentName,
+        subtitle: state.semesterTitle,
+        viewLabel: activeNavMeta.label,
+        fileName: `StudyDesk-${activeNavMeta.id}-${toISODateOffset(0)}.pdf`,
+      });
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      window.print();
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   return (
-    <div className="app-shell">
-      {/* Sidebar Navigation */}
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Workspace navigation">
-        <div className="workspace-brand">
-          <div className="brand-mark">S</div>
-          <div className="brand-meta">
-            <div className="brand-title">{state.studentName}</div>
-            <div className="brand-subtitle">{state.semesterTitle}</div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm mobile-menu-btn"
-            aria-label="Close navigation"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="sidebar-section-label">Workspace Views</div>
-        <nav className="nav-list">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                id={`nav-${item.id}`}
-                className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSidebarOpen(false);
-                }}
-              >
-                <span className="nav-item-left">
-                  <Icon size={15} />
-                  <span>{item.label}</span>
-                </span>
-                {item.count !== undefined && (
-                  <span className="nav-count">{item.count}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-section-label" style={{ marginTop: 10 }}>
-          Quick Actions
-        </div>
-        <div className="nav-list">
-          <button
-            type="button"
-            className="nav-item"
-            id="sidebar-upload-tt"
-            onClick={() => setTtModal({ open: true, tab: 'ai', editing: null })}
-          >
-            <span className="nav-item-left">
-              <Plus size={14} />
-              <span>Upload Timetable (AI)</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="nav-item"
-            id="sidebar-edit-weights"
-            onClick={() => setWeightsModal({ open: true })}
-          >
-            <span className="nav-item-left">
-              <SlidersHorizontal size={14} />
-              <span>Edit Score Weights</span>
-            </span>
-          </button>
-        </div>
-
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="nav-item"
-            id="btn-quick-export"
-            onClick={handleQuickExportJSON}
-          >
-            <span className="nav-item-left">
-              <Download size={14} />
-              <span>Export JSON Backup</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="nav-item"
-            id="btn-open-settings"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <span className="nav-item-left">
-              <Settings size={14} />
-              <span>Backup & AI Settings</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="nav-item"
-            id="btn-toggle-theme"
-            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-          >
-            <span className="nav-item-left">
-              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-              <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
-            </span>
-          </button>
-        </div>
-      </aside>
+    <div
+      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+    >
+      <SidebarShell
+        studentName={state.studentName}
+        semesterTitle={state.semesterTitle}
+        navItems={navItems}
+        activeTab={activeTab}
+        collapsed={sidebarCollapsed}
+        theme={theme}
+        isExportingPdf={isExportingPdf}
+        onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+        onSetCollapsed={setSidebarCollapsed}
+        onSelectTab={setActiveTab}
+        onOpenUploadTimetable={() => setTtModal({ open: true, tab: 'ai', editing: null })}
+        onOpenWeightsManager={() => setWeightsModal({ open: true })}
+        onExportPdf={handleExportPdf}
+        onQuickExportJson={handleQuickExportJSON}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+      />
 
       {/* Main Content Area */}
       <div className="main-pane">
-        <header className="topbar">
+        <header className="topbar" data-pdf-hide="true">
           <div className="topbar-left">
-            <button
-              type="button"
-              className="btn btn-sm mobile-menu-btn"
-              aria-label="Open navigation"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu size={15} />
-            </button>
             <div className="breadcrumb">
               <span>{state.studentName}</span>
               <span>/</span>
@@ -542,7 +473,7 @@ export function App() {
             </div>
           </div>
 
-          {/* Explicit User Action Buttons matching Word spec */}
+          {/* Explicit User Action Buttons */}
           <div className="quick-actions-bar">
             <button
               type="button"
@@ -584,10 +515,20 @@ export function App() {
             >
               <SlidersHorizontal size={13} /> Edit Score Weights
             </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              id="qa-export-pdf"
+              disabled={isExportingPdf}
+              onClick={handleExportPdf}
+            >
+              {isExportingPdf ? <Loader2 size={13} /> : <FileDown size={13} />}
+              {isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}
+            </button>
           </div>
         </header>
 
-        <main className="page-container">
+        <main ref={pageContainerRef} className="page-container">
           <div className="page-header">
             <div>
               <h1 className="page-title">

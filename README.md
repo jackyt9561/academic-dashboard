@@ -4,7 +4,8 @@ A Notion-inspired, static client-side academic study and internship management d
 
 ## Features
 
-- **All-in-One Overview & Sidebar Views**: View everything together on a unified overview or focus on individual database tabs.
+- **All-in-One Overview & Collapsible Sidebar**: View everything together on a unified overview or focus on individual database tabs, with a `#B5C99A` book badge and a pill-shaped sidebar edge toggle (click or drag left/right to hide and expand).
+- **Full-Page PDF Reference Export**: Export any view (including the full multi-section All-in-One Overview) into a paginated A4 PDF reference sheet (`Export PDF`).
 - **Semester Class Timetable**:
   - Weekly grid view (`08:00–20:00`) and sortable list view.
   - **AI Timetable Photo / PDF Auto-Import**: Upload any screenshot, photo, or PDF of a university timetable using your Gemini API key (stored privately in your browser's `localStorage`), review/edit extracted rows, and optionally auto-create new courses in the Subjects Gallery.
