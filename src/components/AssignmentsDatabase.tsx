@@ -1,0 +1,321 @@
+import React, { useMemo, useState } from 'react';
+import { ClipboardList, Plus, Trash2, Users, User, Pencil } from 'lucide-react';
+import type {
+  AssignmentItem,
+  AssignmentStatus,
+  Subject,
+  UrgencyLevel,
+} from '../types';
+import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
+
+interface AssignmentsDatabaseProps {
+  assignments: AssignmentItem[];
+  subjects: Subject[];
+  now: Date;
+  onAddAssignment: () => void;
+  onEditAssignment: (item: AssignmentItem) => void;
+  onUpdateAssignment: (id: string, patch: Partial<AssignmentItem>) => void;
+  onDeleteAssignment: (id: string) => void;
+}
+
+const STATUS_OPTIONS: AssignmentStatus[] = [
+  'Not Started',
+  'In Progress',
+  'Review',
+  'Submitted',
+];
+
+const URGENCY_OPTIONS: UrgencyLevel[] = ['Low', 'Medium', 'High'];
+
+export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
+  assignments,
+  subjects,
+  now,
+  onAddAssignment,
+  onEditAssignment,
+  onUpdateAssignment,
+  onDeleteAssignment,
+}) => {
+  const [search, setSearch] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [urgencyFilter, setUrgencyFilter] = useState('ALL');
+
+  const filtered = useMemo(() => {
+    return [...assignments]
+      .filter((a) => {
+        if (subjectFilter !== 'ALL' && a.subjectId !== subjectFilter) return false;
+        if (statusFilter !== 'ALL' && a.status !== statusFilter) return false;
+        if (urgencyFilter !== 'ALL' && a.urgency !== urgencyFilter) return false;
+        if (search.trim()) {
+          const q = search.toLowerCase();
+          const sub = subjects.find((s) => s.id === a.subjectId);
+          const hay = `${a.title} ${a.workType} ${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.status === 'Submitted' && b.status !== 'Submitted') return 1;
+        if (a.status !== 'Submitted' && b.status === 'Submitted') return -1;
+        return a.pushDate.localeCompare(b.pushDate);
+      });
+  }, [assignments, subjects, search, subjectFilter, statusFilter, urgencyFilter]);
+
+  return (
+    <section className="section-block" id="assignments-db-section">
+      <div className="section-header">
+        <div className="section-title-group">
+          <ClipboardList size={18} />
+          <h2 className="section-title">Assignments & Projects Database</h2>
+          <span className="badge badge-mono tag-ochre">
+            {assignments.filter((a) => a.status !== 'Submitted').length} active
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          id="btn-add-assignment-db"
+          onClick={onAddAssignment}
+        >
+          <Plus size={13} /> Add Assignment
+        </button>
+      </div>
+
+      <div className="db-container">
+        <div className="db-toolbar">
+          <div className="db-filters">
+            <input
+              type="search"
+              id="assignments-search-input"
+              className="input-control"
+              placeholder="Filter assignments or course..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ minWidth: 210 }}
+            />
+
+            <select
+              id="assignments-subject-filter"
+              className="select-control"
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+            >
+              <option value="ALL">All Subjects</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code}
+                </option>
+              ))}
+            </select>
+
+            <select
+              id="assignments-urgency-filter"
+              className="select-control"
+              value={urgencyFilter}
+              onChange={(e) => setUrgencyFilter(e.target.value)}
+            >
+              <option value="ALL">All Urgencies</option>
+              {URGENCY_OPTIONS.map((u) => (
+                <option key={u} value={u}>
+                  Urgency: {u}
+                </option>
+              ))}
+            </select>
+
+            <select
+              id="assignments-status-filter"
+              className="select-control"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Statuses</option>
+              {STATUS_OPTIONS.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Tip: Click Weight (%) or Earned Score directly in the table to edit inline.
+          </span>
+        </div>
+
+        <div className="table-scroll">
+          <table className="notion-table">
+            <thead>
+              <tr>
+                <th>Assignment / Project</th>
+                <th>Type</th>
+                <th>Subject</th>
+                <th>Post Date</th>
+                <th>Push Date (Due)</th>
+                <th>Time Remaining</th>
+                <th>Urgency</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Weight (%)</th>
+                <th style={{ textAlign: 'right' }}>Score</th>
+                <th style={{ width: 68 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="empty-state">
+                    No matching assignments or projects found.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((item) => {
+                  const sub = subjects.find((s) => s.id === item.subjectId);
+                  const countdown = computeTimeRemaining(
+                    item.pushDate,
+                    item.dueTime,
+                    item.status === 'Submitted',
+                    now,
+                  );
+
+                  const countdownClass =
+                    countdown.tone === 'overdue' || countdown.tone === 'urgent'
+                      ? 'urgency-High'
+                      : countdown.tone === 'soon'
+                        ? 'urgency-Medium'
+                        : countdown.tone === 'done'
+                          ? 'status-Submitted'
+                          : 'status-Not-Started';
+
+                  return (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 500, minWidth: 210 }}>{item.title}</td>
+                      <td>
+                        <span className="badge status-Not-Started">
+                          {item.workType === 'Group' ? <Users size={11} /> : <User size={11} />}
+                          {item.workType}
+                        </span>
+                      </td>
+                      <td>
+                        {sub ? (
+                          <span className={`badge badge-mono tag-${sub.colorTag}`}>{sub.code}</span>
+                        ) : (
+                          <span className="badge status-Not-Started">Unassigned</span>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
+                        {formatShortDate(item.postDate)}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
+                        {formatShortDate(item.pushDate)}
+                      </td>
+                      <td>
+                        <span className={`badge badge-mono ${countdownClass}`}>
+                          {countdown.label}
+                        </span>
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Urgency for ${item.title}`}
+                          className={`inline-select urgency-${item.urgency}`}
+                          value={item.urgency}
+                          onChange={(e) =>
+                            onUpdateAssignment(item.id, {
+                              urgency: e.target.value as UrgencyLevel,
+                            })
+                          }
+                        >
+                          {URGENCY_OPTIONS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Status for ${item.title}`}
+                          className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
+                          value={item.status}
+                          onChange={(e) =>
+                            onUpdateAssignment(item.id, {
+                              status: e.target.value as AssignmentStatus,
+                            })
+                          }
+                        >
+                          {STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          aria-label={`Score weight for ${item.title}`}
+                          className="inline-number-input"
+                          value={item.scoreWeight}
+                          onChange={(e) =>
+                            onUpdateAssignment(item.id, {
+                              scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>%</span>
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <input
+                          type="number"
+                          min={0}
+                          max={item.maxScore}
+                          step={0.5}
+                          placeholder="—"
+                          aria-label={`Earned score for ${item.title}`}
+                          className="inline-number-input"
+                          value={item.earnedScore ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            onUpdateAssignment(item.id, {
+                              earnedScore: val === '' ? null : Math.max(0, Number(val)),
+                            });
+                          }}
+                        />
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
+                          /{item.maxScore}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 2 }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Edit ${item.title}`}
+                            onClick={() => onEditAssignment(item)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Delete ${item.title}`}
+                            onClick={() => onDeleteAssignment(item.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+};
