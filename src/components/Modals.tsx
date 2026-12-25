@@ -1,15 +1,11 @@
 import React, { useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  CalendarClock,
   Download,
   FileUp,
-  KeyRound,
-  Loader2,
   Plus,
   RotateCcw,
-  Sparkles,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -27,7 +23,6 @@ import type {
   InternshipStage,
   Subject,
   TimetableSlot,
-  UploadedTimetableRef,
   UrgencyLevel,
 } from '../types';
 import {
@@ -36,14 +31,6 @@ import {
   toISODateOffset,
   validateImportedState,
 } from '../utils/academicMath';
-import {
-  draftsToTimetableSlots,
-  extractTimetableWithGemini,
-  type ExtractedSlotDraft,
-  fileToDataUrl,
-  GEMINI_KEY_STORAGE,
-  parseScheduleTextLocally,
-} from '../services/geminiTimetable';
 
 const DAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLOR_TAGS: Subject['colorTag'][] = [
@@ -55,644 +42,23 @@ const COLOR_TAGS: Subject['colorTag'][] = [
   'ochre',
 ];
 
-/* 1. Timetable Modal (Manual + Gemini Vision/PDF Auto-Import with Review Step) */
-export const TimetableModal: React.FC<{
-  initialTab: 'ai' | 'manual';
-  editingSlot: TimetableSlot | null;
-  subjects: Subject[];
-  onClose: () => void;
-  onSaveSingleSlot: (slot: TimetableSlot, isEdit: boolean) => void;
-  onDeleteSlot?: (id: string) => void;
-  onImportBatch: (
-    slots: TimetableSlot[],
-    replaceExisting: boolean,
-    autoCreateSubjects: boolean,
-    uploadRef?: UploadedTimetableRef,
-  ) => void;
-}> = ({
-  initialTab,
-  editingSlot,
-  subjects,
-  onClose,
-  onSaveSingleSlot,
-  onDeleteSlot,
-  onImportBatch,
-}) => {
-  const [tab, setTab] = useState<'ai' | 'manual' | 'paste'>(
-    editingSlot ? 'manual' : initialTab,
-  );
+interface SubjectSessionDraft {
+  id: string;
+  sessionType: TimetableSlot['sessionType'];
+  day: DayOfWeek;
+  startTime: string;
+  endTime: string;
+  room: string;
+}
 
-  // Manual state
-  const [subjectId, setSubjectId] = useState(editingSlot?.subjectId || '');
-  const [courseCode, setCourseCode] = useState(editingSlot?.courseCode || '');
-  const [courseTitle, setCourseTitle] = useState(editingSlot?.courseTitle || '');
-  const [sessionType, setSessionType] = useState<TimetableSlot['sessionType']>(
-    editingSlot?.sessionType || 'Lecture',
-  );
-  const [day, setDay] = useState<DayOfWeek>(editingSlot?.day || 'Mon');
-  const [startTime, setStartTime] = useState(editingSlot?.startTime || '09:30');
-  const [endTime, setEndTime] = useState(editingSlot?.endTime || '11:20');
-  const [room, setRoom] = useState(editingSlot?.room || '');
-
-  // AI / Review state
-  const [apiKey, setApiKey] = useState(
-    () => localStorage.getItem(GEMINI_KEY_STORAGE) || '',
-  );
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadRefDraft, setUploadRefDraft] = useState<UploadedTimetableRef | undefined>();
-  const [isExtracting, setIsExtracting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [drafts, setDrafts] = useState<ExtractedSlotDraft[]>([]);
-  const [replaceExisting, setReplaceExisting] = useState(false);
-  const [autoCreateSubjects, setAutoCreateSubjects] = useState(true);
-  const [rawPasteText, setRawPasteText] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleSubjectPick = (id: string) => {
-    setSubjectId(id);
-    const sub = subjects.find((s) => s.id === id);
-    if (sub) {
-      setCourseCode(sub.code);
-      setCourseTitle(sub.name);
-    }
-  };
-
-  const handleManualSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!courseCode.trim()) return;
-    onSaveSingleSlot(
-      {
-        id: editingSlot?.id || createId('tt'),
-        subjectId: subjectId || undefined,
-        courseCode: courseCode.trim(),
-        courseTitle: courseTitle.trim() || courseCode.trim(),
-        sessionType,
-        day,
-        startTime,
-        endTime,
-        room: room.trim() || 'TBA',
-      },
-      Boolean(editingSlot),
-    );
-    onClose();
-  };
-
-  const handleFileChosen = async (file: File | undefined) => {
-    if (!file) return;
-    setSelectedFile(file);
-    setErrorMsg('');
-    try {
-      const dataUrl =
-        file.type.startsWith('image/') && file.size <= 1_800_000
-          ? await fileToDataUrl(file)
-          : undefined;
-      setUploadRefDraft({
-        fileName: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        dataUrl,
-        importedAt: new Date().toLocaleString(),
-      });
-    } catch {
-      setUploadRefDraft({
-        fileName: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        importedAt: new Date().toLocaleString(),
-      });
-    }
-  };
-
-  const handleRunGeminiExtract = async () => {
-    if (!selectedFile) {
-      setErrorMsg('Please choose a timetable photo (PNG/JPG/WebP) or PDF first.');
-      return;
-    }
-    setErrorMsg('');
-    localStorage.setItem(GEMINI_KEY_STORAGE, apiKey.trim());
-    setIsExtracting(true);
-    try {
-      const extracted = await extractTimetableWithGemini(selectedFile, apiKey);
-      if (extracted.length === 0) {
-        setErrorMsg(
-          'No class rows were detected in that file. Try a clearer image/PDF or add rows below.',
-        );
-      }
-      setDrafts(extracted);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Gemini extraction failed.');
-    } finally {
-      setIsExtracting(false);
-    }
-  };
-
-  const handleParseText = () => {
-    setErrorMsg('');
-    const parsed = parseScheduleTextLocally(rawPasteText);
-    if (parsed.length === 0) {
-      setErrorMsg(
-        'Could not detect lines with Day and HH:mm-HH:mm times. Example: COMP 3211 | Software Eng | Mon | 09:30-11:20 | CYM 105',
-      );
-      return;
-    }
-    setDrafts(parsed);
-  };
-
-  const updateDraft = (id: string, patch: Partial<ExtractedSlotDraft>) => {
-    setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
-  };
-
-  const handleConfirmDrafts = () => {
-    const slots = draftsToTimetableSlots(drafts);
-    if (slots.length === 0) {
-      setErrorMsg('Select at least one extracted class session to save.');
-      return;
-    }
-    onImportBatch(slots, replaceExisting, autoCreateSubjects, uploadRefDraft);
-    onClose();
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className={`modal-panel ${drafts.length > 0 || tab !== 'manual' ? 'modal-wide' : ''}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h3 className="modal-title">
-            {editingSlot ? 'Edit Class Session' : 'Add Semester Timetable'}
-          </h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="modal-body">
-          {!editingSlot && (
-            <div className="segmented-tabs">
-              <button
-                type="button"
-                className={`segmented-tab ${tab === 'ai' ? 'active' : ''}`}
-                onClick={() => setTab('ai')}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkles size={13} /> Upload Photo / PDF (Gemini AI)
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`segmented-tab ${tab === 'manual' ? 'active' : ''}`}
-                onClick={() => setTab('manual')}
-              >
-                Manual Entry
-              </button>
-              <button
-                type="button"
-                className={`segmented-tab ${tab === 'paste' ? 'active' : ''}`}
-                onClick={() => setTab('paste')}
-              >
-                Paste Schedule Text
-              </button>
-            </div>
-          )}
-
-          {tab === 'manual' ? (
-            <form id="manual-tt-form" onSubmit={handleManualSubmit} className="form-grid">
-              <div className="form-field full-span">
-                <label className="form-label">Link to Existing Subject (Optional)</label>
-                <select
-                  className="select-control"
-                  value={subjectId}
-                  onChange={(e) => handleSubjectPick(e.target.value)}
-                >
-                  <option value="">— Custom / Unlinked Course —</option>
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.code} — {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">Course Code *</label>
-                <input
-                  required
-                  className="input-control"
-                  placeholder="e.g. COMP 3211"
-                  value={courseCode}
-                  onChange={(e) => setCourseCode(e.target.value)}
-                />
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">Course / Session Title</label>
-                <input
-                  className="input-control"
-                  placeholder="e.g. Software Engineering"
-                  value={courseTitle}
-                  onChange={(e) => setCourseTitle(e.target.value)}
-                />
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">Session Type</label>
-                <select
-                  className="select-control"
-                  value={sessionType}
-                  onChange={(e) =>
-                    setSessionType(e.target.value as TimetableSlot['sessionType'])
-                  }
-                >
-                  <option value="Lecture">Lecture</option>
-                  <option value="Tutorial">Tutorial</option>
-                  <option value="Lab">Lab</option>
-                  <option value="Seminar">Seminar</option>
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">Day of Week</label>
-                <select
-                  className="select-control"
-                  value={day}
-                  onChange={(e) => setDay(e.target.value as DayOfWeek)}
-                >
-                  {DAYS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">Start Time</label>
-                <input
-                  type="time"
-                  required
-                  className="input-control"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                />
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">End Time</label>
-                <input
-                  type="time"
-                  required
-                  className="input-control"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                />
-              </div>
-
-              <div className="form-field full-span">
-                <label className="form-label">Room / Venue</label>
-                <input
-                  className="input-control"
-                  placeholder="e.g. CYM 105 or Zoom"
-                  value={room}
-                  onChange={(e) => setRoom(e.target.value)}
-                />
-              </div>
-            </form>
-          ) : tab === 'ai' ? (
-            <>
-              <div className="callout">
-                Upload a screenshot, photo, or PDF of your university timetable. Gemini AI (
-                <code>gemini-helium</code>) extracts courses, days, 24h times, and rooms into an
-                editable preview table before saving. Your API key stays strictly in your own
-                browser&rsquo;s <code>localStorage</code>.
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <KeyRound size={12} /> Gemini API Key (saved locally in browser)
-                </label>
-                <input
-                  type="password"
-                  className="input-control"
-                  placeholder="AIzaSy... (from Google AI Studio)"
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    localStorage.setItem(GEMINI_KEY_STORAGE, e.target.value.trim());
-                  }}
-                />
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,application/pdf"
-                style={{ display: 'none' }}
-                onChange={(e) => handleFileChosen(e.target.files?.[0])}
-              />
-
-              <div
-                className="dropzone"
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleFileChosen(e.dataTransfer.files?.[0]);
-                }}
-              >
-                <Upload size={22} style={{ marginBottom: 6, color: 'var(--accent-primary)' }} />
-                <div style={{ fontWeight: 600 }}>
-                  {selectedFile
-                    ? `Selected: ${selectedFile.name} (${Math.round(selectedFile.size / 1024)} KB)`
-                    : 'Click or drag & drop a timetable Photo (PNG, JPG, WebP) or PDF'}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                  Supports university portal screenshots, exported PDF schedules, and mobile photos
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={isExtracting}
-                  onClick={handleRunGeminiExtract}
-                >
-                  {isExtracting ? (
-                    <>
-                      <Loader2 size={14} /> Extracting with Gemini...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles size={14} /> Extract Classes for Review
-                    </>
-                  )}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="callout">
-                Paste schedule rows from your portal (each line containing course code, day, and{' '}
-                <code>HH:mm-HH:mm</code> time) to parse locally into the review table without an API
-                key.
-              </div>
-              <textarea
-                rows={5}
-                className="input-control"
-                placeholder={`COMP 3211 | Software Engineering | Mon | 09:30-11:20 | CYM 105 | Lecture\nFINA 2320 | Investments & Portfolio | Wed | 13:30-15:20 | KKL 101 | Lecture`}
-                value={rawPasteText}
-                onChange={(e) => setRawPasteText(e.target.value)}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() =>
-                    setRawPasteText(
-                      `FINA 2320 | Corporate Finance & Valuation | Mon | 13:30-15:20 | KKL 101 | Lecture\nCOMP 3314 | Machine Learning | Tue | 15:30-17:20 | CYM 105 | Lecture\nCOMP 3314 | Machine Learning Lab | Fri | 10:30-12:20 | HW 310 | Lab`,
-                    )
-                  }
-                >
-                  Load Example Lines
-                </button>
-                <button type="button" className="btn btn-primary" onClick={handleParseText}>
-                  Parse into Review Table
-                </button>
-              </div>
-            </>
-          )}
-
-          {errorMsg && <div className="callout callout-danger">{errorMsg}</div>}
-
-          {/* Interactive Review Step before saving */}
-          {tab !== 'manual' && drafts.length > 0 && (
-            <div style={{ marginTop: 6 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 8,
-                  flexWrap: 'wrap',
-                  gap: 8,
-                }}
-              >
-                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <CheckCircle2 size={15} color="var(--success-text)" />
-                  Review Extracted Classes ({drafts.filter((d) => d.selected).length} selected)
-                </strong>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() =>
-                    setDrafts((prev) => [
-                      ...prev,
-                      {
-                        id: createId('draft'),
-                        courseCode: 'NEW 101',
-                        courseTitle: 'New Session',
-                        sessionType: 'Lecture',
-                        day: 'Mon',
-                        startTime: '09:00',
-                        endTime: '10:30',
-                        room: 'TBA',
-                        selected: true,
-                      },
-                    ])
-                  }
-                >
-                  <Plus size={12} /> Add Row
-                </button>
-              </div>
-
-              <div className="db-container">
-                <div className="table-scroll">
-                  <table className="notion-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: 32 }}>Keep</th>
-                        <th>Code</th>
-                        <th>Title</th>
-                        <th>Type</th>
-                        <th>Day</th>
-                        <th>Start</th>
-                        <th>End</th>
-                        <th>Room</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {drafts.map((d) => (
-                        <tr key={d.id}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              checked={d.selected}
-                              onChange={(e) =>
-                                updateDraft(d.id, { selected: e.target.checked })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              className="input-control"
-                              style={{ width: 98, padding: '3px 6px' }}
-                              value={d.courseCode}
-                              onChange={(e) =>
-                                updateDraft(d.id, { courseCode: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              className="input-control"
-                              style={{ minWidth: 145, padding: '3px 6px' }}
-                              value={d.courseTitle}
-                              onChange={(e) =>
-                                updateDraft(d.id, { courseTitle: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <select
-                              className="select-control"
-                              style={{ padding: '3px 6px' }}
-                              value={d.sessionType}
-                              onChange={(e) =>
-                                updateDraft(d.id, {
-                                  sessionType: e.target.value as TimetableSlot['sessionType'],
-                                })
-                              }
-                            >
-                              <option value="Lecture">Lecture</option>
-                              <option value="Tutorial">Tutorial</option>
-                              <option value="Lab">Lab</option>
-                              <option value="Seminar">Seminar</option>
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              className="select-control"
-                              style={{ padding: '3px 6px' }}
-                              value={d.day}
-                              onChange={(e) =>
-                                updateDraft(d.id, { day: e.target.value as DayOfWeek })
-                              }
-                            >
-                              {DAYS.map((dayOpt) => (
-                                <option key={dayOpt} value={dayOpt}>
-                                  {dayOpt}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <input
-                              type="time"
-                              className="input-control"
-                              style={{ padding: '3px 6px' }}
-                              value={d.startTime}
-                              onChange={(e) =>
-                                updateDraft(d.id, { startTime: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="time"
-                              className="input-control"
-                              style={{ padding: '3px 6px' }}
-                              value={d.endTime}
-                              onChange={(e) =>
-                                updateDraft(d.id, { endTime: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              className="input-control"
-                              style={{ width: 92, padding: '3px 6px' }}
-                              value={d.room}
-                              onChange={(e) => updateDraft(d.id, { room: e.target.value })}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 18,
-                  marginTop: 10,
-                  fontSize: 12.5,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={autoCreateSubjects}
-                    onChange={(e) => setAutoCreateSubjects(e.target.checked)}
-                  />
-                  Automatically create new Subjects in Subjects Gallery
-                </label>
-
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="checkbox"
-                    checked={replaceExisting}
-                    onChange={(e) => setReplaceExisting(e.target.checked)}
-                  />
-                  Replace existing timetable slots
-                </label>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="modal-footer">
-          {editingSlot && onDeleteSlot && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              style={{ marginRight: 'auto' }}
-              onClick={() => {
-                onDeleteSlot(editingSlot.id);
-                onClose();
-              }}
-            >
-              <Trash2 size={13} /> Delete Class
-            </button>
-          )}
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          {tab === 'manual' ? (
-            <button type="submit" form="manual-tt-form" className="btn btn-primary">
-              {editingSlot ? 'Save Changes' : 'Add Class'}
-            </button>
-          ) : (
-            drafts.length > 0 && (
-              <button type="button" className="btn btn-primary" onClick={handleConfirmDrafts}>
-                Confirm & Save {drafts.filter((d) => d.selected).length} Classes
-              </button>
-            )
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* 2. Subject Modal */
+/* 1. Subject Modal (Merged with Weekly Class Schedule & Venues) */
 export const SubjectModal: React.FC<{
   editing: Subject | null;
+  initialSlots: TimetableSlot[];
   onClose: () => void;
-  onSave: (subject: Subject, isEdit: boolean) => void;
+  onSave: (subject: Subject, slots: TimetableSlot[], isEdit: boolean) => void;
   onDelete?: (id: string) => void;
-}> = ({ editing, onClose, onSave, onDelete }) => {
+}> = ({ editing, initialSlots, onClose, onSave, onDelete }) => {
   const [code, setCode] = useState(editing?.code || '');
   const [name, setName] = useState(editing?.name || '');
   const [instructor, setInstructor] = useState(editing?.instructor || '');
@@ -703,30 +69,100 @@ export const SubjectModal: React.FC<{
   );
   const [notes, setNotes] = useState(editing?.notes || '');
 
+  const [sessions, setSessions] = useState<SubjectSessionDraft[]>(() => {
+    if (editing) {
+      return initialSlots.map((slot) => ({
+        id: slot.id,
+        sessionType: slot.sessionType,
+        day: slot.day,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        room: (slot.room || '').trim(),
+      }));
+    }
+    return [
+      {
+        id: createId('tt'),
+        sessionType: 'Lecture',
+        day: 'Mon',
+        startTime: '09:30',
+        endTime: '11:20',
+        room: '',
+      },
+    ];
+  });
+
+  const handleAddSessionRow = () => {
+    setSessions((prev) => [
+      ...prev,
+      {
+        id: createId('tt'),
+        sessionType: prev.length === 0 ? 'Lecture' : 'Tutorial',
+        day: 'Wed',
+        startTime: '14:00',
+        endTime: '15:50',
+        room: '',
+      },
+    ]);
+  };
+
+  const handleUpdateSession = (
+    id: string,
+    patch: Partial<SubjectSessionDraft>,
+  ) => {
+    setSessions((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+    );
+  };
+
+  const handleRemoveSession = (id: string) => {
+    setSessions((prev) => prev.filter((row) => row.id !== id));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !name.trim()) return;
-    onSave(
-      {
-        id: editing?.id || createId('sub'),
-        code: code.trim().toUpperCase(),
-        name: name.trim(),
-        instructor: instructor.trim(),
-        credits: Number(credits) || 3,
-        semester: semester.trim() || 'Sem 1',
-        colorTag,
-        notes: notes.trim(),
-      },
-      Boolean(editing),
-    );
+
+    const subjectId = editing?.id || createId('sub');
+    const normalizedCode = code.trim().toUpperCase();
+    const normalizedName = name.trim();
+    const normalizedInstructor = instructor.trim();
+
+    const savedSubject: Subject = {
+      id: subjectId,
+      code: normalizedCode,
+      name: normalizedName,
+      instructor: normalizedInstructor,
+      credits: Number(credits) || 3,
+      semester: semester.trim() || 'Sem 1',
+      colorTag,
+      notes: notes.trim(),
+    };
+
+    const savedSlots: TimetableSlot[] = sessions.map((row) => ({
+      id: row.id || createId('tt'),
+      subjectId,
+      courseCode: normalizedCode,
+      courseTitle: normalizedName,
+      sessionType: row.sessionType,
+      day: row.day,
+      startTime: row.startTime || '09:00',
+      endTime: row.endTime || '10:30',
+      room: row.room.trim() || 'TBA',
+      instructor: normalizedInstructor || undefined,
+    }));
+
+    onSave(savedSubject, savedSlots, Boolean(editing));
     onClose();
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3 className="modal-title">{editing ? 'Edit Subject' : 'Add New Subject'}</h3>
+          <h3 className="modal-title">
+            {editing ? 'Edit Subject & Class Schedule' : 'Add Subject & Class Schedule'}
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -735,8 +171,11 @@ export const SubjectModal: React.FC<{
         <form id="subject-form" onSubmit={handleSubmit} className="modal-body">
           <div className="form-grid">
             <div className="form-field">
-              <label className="form-label">Subject Code *</label>
+              <label className="form-label" htmlFor="subject-code-input">
+                Subject Code *
+              </label>
               <input
+                id="subject-code-input"
                 required
                 className="input-control"
                 placeholder="e.g. COMP 3314"
@@ -746,8 +185,11 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Credits</label>
+              <label className="form-label" htmlFor="subject-credits-input">
+                Credits
+              </label>
               <input
+                id="subject-credits-input"
                 type="number"
                 min={0}
                 max={12}
@@ -759,8 +201,11 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field full-span">
-              <label className="form-label">Subject Name *</label>
+              <label className="form-label" htmlFor="subject-name-input">
+                Subject Name *
+              </label>
               <input
+                id="subject-name-input"
                 required
                 className="input-control"
                 placeholder="e.g. Machine Learning & Pattern Recognition"
@@ -770,8 +215,11 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Instructor</label>
+              <label className="form-label" htmlFor="subject-instructor-input">
+                Instructor
+              </label>
               <input
+                id="subject-instructor-input"
                 className="input-control"
                 placeholder="e.g. Prof. K. Wong"
                 value={instructor}
@@ -780,8 +228,11 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Semester</label>
+              <label className="form-label" htmlFor="subject-semester-input">
+                Semester
+              </label>
               <input
+                id="subject-semester-input"
                 className="input-control"
                 placeholder="e.g. Sem 1"
                 value={semester}
@@ -814,14 +265,172 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field full-span">
-              <label className="form-label">Course Notes</label>
+              <label className="form-label" htmlFor="subject-notes-input">
+                Course Notes
+              </label>
               <input
+                id="subject-notes-input"
                 className="input-control"
                 placeholder="e.g. Weekly labs + group capstone"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+          </div>
+
+          {/* Embedded Weekly Class Timetable & Venue Section */}
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <CalendarClock size={15} />
+                  Weekly Class Time Slots & Venues
+                </strong>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  Sessions added here appear automatically on your Semester Class Timetable.
+                </div>
+              </div>
+
+              <button
+                type="button"
+                id="btn-add-subject-session"
+                className="btn btn-sm"
+                onClick={handleAddSessionRow}
+              >
+                <Plus size={12} /> Add Class Session
+              </button>
+            </div>
+
+            {sessions.length === 0 ? (
+              <div className="callout">
+                No weekly class sessions set for this subject (e.g. online / self-paced). Click
+                &ldquo;Add Class Session&rdquo; to schedule a lecture, tutorial, or lab.
+              </div>
+            ) : (
+              <div className="db-container">
+                <div className="table-scroll">
+                  <table className="notion-table">
+                    <thead>
+                      <tr>
+                        <th>Session</th>
+                        <th>Day</th>
+                        <th>Start Time</th>
+                        <th>End Time</th>
+                        <th>Venue / Room</th>
+                        <th style={{ width: 44 }}></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessions.map((row, idx) => (
+                        <tr key={row.id}>
+                          <td>
+                            <select
+                              aria-label={`Session ${idx + 1} type`}
+                              className="select-control"
+                              style={{ padding: '4px 8px' }}
+                              value={row.sessionType}
+                              onChange={(e) =>
+                                handleUpdateSession(row.id, {
+                                  sessionType: e.target.value as TimetableSlot['sessionType'],
+                                })
+                              }
+                            >
+                              <option value="Lecture">Lecture</option>
+                              <option value="Tutorial">Tutorial</option>
+                              <option value="Lab">Lab</option>
+                              <option value="Seminar">Seminar</option>
+                            </select>
+                          </td>
+                          <td>
+                            <select
+                              aria-label={`Session ${idx + 1} day`}
+                              className="select-control"
+                              style={{ padding: '4px 8px' }}
+                              value={row.day}
+                              onChange={(e) =>
+                                handleUpdateSession(row.id, {
+                                  day: e.target.value as DayOfWeek,
+                                })
+                              }
+                            >
+                              {DAYS.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>
+                            <input
+                              type="time"
+                              required
+                              aria-label={`Session ${idx + 1} start time`}
+                              className="input-control"
+                              style={{ padding: '4px 8px' }}
+                              value={row.startTime}
+                              onChange={(e) =>
+                                handleUpdateSession(row.id, { startTime: e.target.value })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="time"
+                              required
+                              aria-label={`Session ${idx + 1} end time`}
+                              className="input-control"
+                              style={{ padding: '4px 8px' }}
+                              value={row.endTime}
+                              onChange={(e) =>
+                                handleUpdateSession(row.id, { endTime: e.target.value })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <input
+                              aria-label={`Session ${idx + 1} venue`}
+                              className="input-control"
+                              style={{ minWidth: 135, padding: '4px 8px' }}
+                              placeholder="e.g. CYM 105"
+                              value={row.room}
+                              onChange={(e) =>
+                                handleUpdateSession(row.id, { room: e.target.value })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              aria-label={`Remove session ${idx + 1}`}
+                              onClick={() => handleRemoveSession(row.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </form>
 
@@ -843,7 +452,7 @@ export const SubjectModal: React.FC<{
             Cancel
           </button>
           <button type="submit" form="subject-form" className="btn btn-primary">
-            {editing ? 'Save Subject' : 'Create Subject'}
+            {editing ? 'Save Subject & Schedule' : 'Create Subject & Schedule'}
           </button>
         </div>
       </div>
@@ -1760,7 +1369,7 @@ export const WeightsManagerModal: React.FC<{
   );
 };
 
-/* 8. Backup (JSON Export / Import) & AI Settings Modal */
+/* 7. Workspace Settings & JSON Backup Modal */
 export const BackupSettingsModal: React.FC<{
   state: AcademicState;
   onUpdateHeader: (semesterTitle: string, studentName: string) => void;
@@ -1778,9 +1387,6 @@ export const BackupSettingsModal: React.FC<{
 }) => {
   const [semesterTitle, setSemesterTitle] = useState(state.semesterTitle);
   const [studentName, setStudentName] = useState(state.studentName);
-  const [apiKey, setApiKey] = useState(
-    () => localStorage.getItem(GEMINI_KEY_STORAGE) || '',
-  );
   const [feedback, setFeedback] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
 
@@ -1816,7 +1422,6 @@ export const BackupSettingsModal: React.FC<{
   };
 
   const handleSaveSettings = () => {
-    localStorage.setItem(GEMINI_KEY_STORAGE, apiKey.trim());
     onUpdateHeader(
       semesterTitle.trim() || 'Academic Workspace',
       studentName.trim() || 'My Study Desk',
@@ -1828,7 +1433,7 @@ export const BackupSettingsModal: React.FC<{
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3 className="modal-title">Workspace Settings, AI Key & JSON Backup</h3>
+          <h3 className="modal-title">Workspace Settings & JSON Backup</h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -1851,19 +1456,6 @@ export const BackupSettingsModal: React.FC<{
                 className="input-control"
                 value={semesterTitle}
                 onChange={(e) => setSemesterTitle(e.target.value)}
-              />
-            </div>
-
-            <div className="form-field full-span">
-              <label className="form-label">
-                Gemini API Key (stored only in your browser for Timetable Photo/PDF AI)
-              </label>
-              <input
-                type="password"
-                className="input-control"
-                placeholder="AIzaSy..."
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
               />
             </div>
           </div>

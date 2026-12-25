@@ -390,6 +390,5 @@ export function buildInitialAcademicState(): AcademicState {
         notes: 'Offer letter received — reply deadline in 2 weeks',
       },
     ],
-    lastTimetableUpload: null,
   };
 }

@@ -22,7 +22,6 @@ import type {
   NavTab,
   Subject,
   TimetableSlot,
-  UploadedTimetableRef,
 } from './types';
 import { buildInitialAcademicState } from './data/seedData';
 import {
@@ -47,7 +46,6 @@ import {
   ExamModal,
   InternshipModal,
   SubjectModal,
-  TimetableModal,
   WeightsManagerModal,
 } from './components/Modals';
 
@@ -96,11 +94,6 @@ export function App() {
   const [now, setNow] = useState(() => new Date());
 
   // Modal states
-  const [ttModal, setTtModal] = useState<{
-    open: boolean;
-    tab: 'ai' | 'manual';
-    editing: TimetableSlot | null;
-  }>({ open: false, tab: 'ai', editing: null });
   const [subjectModal, setSubjectModal] = useState<{
     open: boolean;
     editing: Subject | null;
@@ -200,15 +193,6 @@ export function App() {
   }, [state, now]);
 
   /* State mutators */
-  const handleSaveSingleSlot = (slot: TimetableSlot, isEdit: boolean) => {
-    setState((prev) => ({
-      ...prev,
-      timetable: isEdit
-        ? prev.timetable.map((s) => (s.id === slot.id ? slot : s))
-        : [...prev.timetable, slot],
-    }));
-  };
-
   const handleDeleteSlot = (id: string) => {
     setState((prev) => ({
       ...prev,
@@ -216,62 +200,85 @@ export function App() {
     }));
   };
 
-  const handleImportTimetableBatch = (
-    newSlots: TimetableSlot[],
-    replaceExisting: boolean,
-    autoCreateSubjects: boolean,
-    uploadRef?: UploadedTimetableRef,
+  const handleEditSlotSubject = (slot: TimetableSlot) => {
+    const matched =
+      state.subjects.find((s) => s.id === slot.subjectId) ||
+      state.subjects.find(
+        (s) => s.code.toLowerCase() === slot.courseCode.toLowerCase(),
+      );
+
+    if (matched) {
+      setSubjectModal({ open: true, editing: matched });
+      return;
+    }
+
+    setSubjectModal({
+      open: true,
+      editing: {
+        id: slot.subjectId || createId('sub'),
+        code: slot.courseCode,
+        name: slot.courseTitle || slot.courseCode,
+        instructor: slot.instructor || 'TBA',
+        credits: 3,
+        semester: 'Sem 1',
+        colorTag: COLOR_CYCLE[state.subjects.length % COLOR_CYCLE.length],
+      },
+    });
+  };
+
+  const handleSaveSubject = (
+    subject: Subject,
+    slots: TimetableSlot[],
   ) => {
     setState((prev) => {
-      const updatedSubjects = [...prev.subjects];
+      const existingSubject = prev.subjects.find((s) => s.id === subject.id);
+      const oldCodeLower = existingSubject?.code.toLowerCase();
+      const newCodeLower = subject.code.toLowerCase();
 
-      const linkedSlots = newSlots.map((slot) => {
-        let match = updatedSubjects.find(
-          (s) => s.code.toLowerCase() === slot.courseCode.toLowerCase(),
-        );
-        if (!match && autoCreateSubjects && slot.courseCode.trim()) {
-          match = {
-            id: createId('sub'),
-            code: slot.courseCode.toUpperCase(),
-            name: slot.courseTitle || slot.courseCode.toUpperCase(),
-            instructor: 'TBA',
-            credits: 3,
-            semester: 'Sem 1',
-            colorTag: COLOR_CYCLE[updatedSubjects.length % COLOR_CYCLE.length],
-          };
-          updatedSubjects.push(match);
+      const updatedSubjects = existingSubject
+        ? prev.subjects.map((s) => (s.id === subject.id ? subject : s))
+        : [...prev.subjects, subject];
+
+      const otherTimetableSlots = prev.timetable.filter((t) => {
+        if (t.subjectId === subject.id) return false;
+        const codeLower = t.courseCode.toLowerCase();
+        if (
+          !t.subjectId &&
+          (codeLower === newCodeLower || (oldCodeLower && codeLower === oldCodeLower))
+        ) {
+          return false;
         }
-        return {
-          ...slot,
-          subjectId: match?.id,
-        };
+        return true;
       });
 
       return {
         ...prev,
         subjects: updatedSubjects,
-        timetable: replaceExisting ? linkedSlots : [...prev.timetable, ...linkedSlots],
-        lastTimetableUpload: uploadRef ?? prev.lastTimetableUpload,
+        timetable: [...otherTimetableSlots, ...slots],
       };
     });
   };
 
-  const handleSaveSubject = (subject: Subject, isEdit: boolean) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: isEdit
-        ? prev.subjects.map((s) => (s.id === subject.id ? subject : s))
-        : [...prev.subjects, subject],
-    }));
-  };
-
   const handleDeleteSubject = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      subjects: prev.subjects.filter((s) => s.id !== id),
-      assignments: prev.assignments.filter((a) => a.subjectId !== id),
-      exams: prev.exams.filter((e) => e.subjectId !== id),
-    }));
+    setState((prev) => {
+      const target = prev.subjects.find((s) => s.id === id);
+      const targetCodeLower = target?.code.toLowerCase();
+      return {
+        ...prev,
+        subjects: prev.subjects.filter((s) => s.id !== id),
+        timetable: prev.timetable.filter(
+          (t) =>
+            t.subjectId !== id &&
+            !(
+              targetCodeLower &&
+              !t.subjectId &&
+              t.courseCode.toLowerCase() === targetCodeLower
+            ),
+        ),
+        assignments: prev.assignments.filter((a) => a.subjectId !== id),
+        exams: prev.exams.filter((e) => e.subjectId !== id),
+      };
+    });
   };
 
   const handleSaveAssignment = (item: AssignmentItem, isEdit: boolean) => {
@@ -432,11 +439,20 @@ export function App() {
       });
     } catch (err) {
       console.error('PDF export failed:', err);
-      window.print();
     } finally {
       setIsExportingPdf(false);
     }
   };
+
+  const editingSubjectSlots = useMemo(() => {
+    const editing = subjectModal.editing;
+    if (!editing) return [];
+    return state.timetable.filter(
+      (slot) =>
+        slot.subjectId === editing.id ||
+        slot.courseCode.toLowerCase() === editing.code.toLowerCase(),
+    );
+  }, [subjectModal.editing, state.timetable]);
 
   return (
     <div
@@ -454,7 +470,7 @@ export function App() {
         onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         onSetCollapsed={setSidebarCollapsed}
         onSelectTab={setActiveTab}
-        onOpenUploadTimetable={() => setTtModal({ open: true, tab: 'ai', editing: null })}
+        onAddSubject={() => setSubjectModal({ open: true, editing: null })}
         onOpenWeightsManager={() => setWeightsModal({ open: true })}
         onExportPdf={handleExportPdf}
         onQuickExportJson={handleQuickExportJSON}
@@ -473,16 +489,8 @@ export function App() {
             </div>
           </div>
 
-          {/* Explicit User Action Buttons */}
+          {/* Explicit User Action Buttons (Add Timetable removed — merged into Add Subject) */}
           <div className="quick-actions-bar">
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-add-timetable"
-              onClick={() => setTtModal({ open: true, tab: 'ai', editing: null })}
-            >
-              <Plus size={13} /> Add Timetable
-            </button>
             <button
               type="button"
               className="btn btn-sm"
@@ -536,7 +544,7 @@ export function App() {
               </h1>
               <p className="page-description">
                 {activeTab === 'overview'
-                  ? 'Manage your semester timetable, course weights, assignment push deadlines, exam schedule, and internship pipeline in one place.'
+                  ? 'Manage your subjects, weekly class timetable, course weights, assignment push deadlines, exam schedule, and internship pipeline in one place.'
                   : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} — changes save automatically in your browser.`}
               </p>
             </div>
@@ -600,6 +608,7 @@ export function App() {
           {(activeTab === 'overview' || activeTab === 'subjects') && (
             <SubjectsGallery
               subjects={state.subjects}
+              timetable={state.timetable}
               assignments={state.assignments}
               exams={state.exams}
               onAddSubject={() => setSubjectModal({ open: true, editing: null })}
@@ -640,14 +649,8 @@ export function App() {
             <TimetableSection
               slots={state.timetable}
               subjects={state.subjects}
-              uploadedRef={state.lastTimetableUpload}
               compact={activeTab === 'overview'}
-              onOpenAddModal={(tab = 'ai') =>
-                setTtModal({ open: true, tab, editing: null })
-              }
-              onEditSlot={(slot) =>
-                setTtModal({ open: true, tab: 'manual', editing: slot })
-              }
+              onEditSlotSubject={handleEditSlotSubject}
               onDeleteSlot={handleDeleteSlot}
             />
           )}
@@ -685,21 +688,10 @@ export function App() {
       </div>
 
       {/* Modals */}
-      {ttModal.open && (
-        <TimetableModal
-          initialTab={ttModal.tab}
-          editingSlot={ttModal.editing}
-          subjects={state.subjects}
-          onClose={() => setTtModal({ open: false, tab: 'ai', editing: null })}
-          onSaveSingleSlot={handleSaveSingleSlot}
-          onDeleteSlot={handleDeleteSlot}
-          onImportBatch={handleImportTimetableBatch}
-        />
-      )}
-
       {subjectModal.open && (
         <SubjectModal
           editing={subjectModal.editing}
+          initialSlots={editingSubjectSlots}
           onClose={() => setSubjectModal({ open: false, editing: null })}
           onSave={handleSaveSubject}
           onDelete={handleDeleteSubject}
@@ -771,7 +763,6 @@ export function App() {
               exams: [],
               activities: [],
               internships: [],
-              lastTimetableUpload: null,
             })
           }
           onClose={() => setSettingsOpen(false)}

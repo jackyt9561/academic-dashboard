@@ -31,7 +31,7 @@ export interface SidebarShellProps {
   onToggleCollapsed: () => void;
   onSetCollapsed: (collapsed: boolean) => void;
   onSelectTab: (tab: NavTab) => void;
-  onOpenUploadTimetable: () => void;
+  onAddSubject: () => void;
   onOpenWeightsManager: () => void;
   onExportPdf: () => void;
   onQuickExportJson: () => void;
@@ -63,7 +63,7 @@ export function SidebarShell({
   onToggleCollapsed,
   onSetCollapsed,
   onSelectTab,
-  onOpenUploadTimetable,
+  onAddSubject,
   onOpenWeightsManager,
   onExportPdf,
   onQuickExportJson,
@@ -246,12 +246,12 @@ export function SidebarShell({
             <button
               type="button"
               className="nav-item"
-              id="sidebar-upload-tt"
-              onClick={onOpenUploadTimetable}
+              id="sidebar-add-subject"
+              onClick={onAddSubject}
             >
               <span className="nav-item-left">
                 <Plus size={14} />
-                <span>Upload Timetable (AI)</span>
+                <span>Add Subject</span>
               </span>
             </button>
             <button
@@ -301,7 +301,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Settings size={14} />
-                <span>Backup & AI Settings</span>
+                <span>Workspace & Backup</span>
               </span>
             </button>
             <button

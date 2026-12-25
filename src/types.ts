@@ -104,13 +104,6 @@ export interface InternshipApplication {
   notes?: string;
 }
 
-export interface UploadedTimetableRef {
-  fileName: string;
-  mimeType: string;
-  dataUrl?: string; // Stored only if reasonably sized image for preview
-  importedAt: string;
-}
-
 export interface AcademicState {
   semesterTitle: string;
   studentName: string;
@@ -120,5 +113,4 @@ export interface AcademicState {
   exams: ExamItem[];
   activities: ActivityItem[];
   internships: InternshipApplication[];
-  lastTimetableUpload?: UploadedTimetableRef | null;
 }

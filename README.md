@@ -1,17 +1,16 @@
 # StudyDesk — Academic & Career Workspace
 
-A Notion-inspired, static client-side academic study and internship management dashboard built with **React + TypeScript + Vite** and **Gemini AI (`gemini-helium`)** for automatic timetable extraction.
+A Notion-inspired, static client-side academic study and internship management dashboard built with **React + TypeScript + Vite**.
 
 ## Features
 
 - **All-in-One Overview & Collapsible Sidebar**: View everything together on a unified overview or focus on individual database tabs, with a `#B5C99A` book badge and a pill-shaped sidebar edge toggle (click or drag left/right to hide and expand).
 - **Full-Page PDF Reference Export**: Export any view (including the full multi-section All-in-One Overview) into a paginated A4 PDF reference sheet (`Export PDF`).
+- **Subjects Gallery & Integrated Weekly Class Schedule**:
+  - Add or edit a subject along with its weekly class sessions (Lecture, Tutorial, Lab, Seminar), days, start/end times, and venues in a single modal.
+  - Course cards display credits, instructor, weekly schedule & venues, open assignment/exam counts, **current weighted grade average (%)**, and **100% score weight allocation checks**.
 - **Semester Class Timetable**:
-  - Weekly grid view (`08:00–20:00`) and sortable list view.
-  - **AI Timetable Photo / PDF Auto-Import**: Upload any screenshot, photo, or PDF of a university timetable using your Gemini API key (stored privately in your browser's `localStorage`), review/edit extracted rows, and optionally auto-create new courses in the Subjects Gallery.
-  - **Manual Class Entry** & **Portal Text Parser** included.
-- **Subjects Gallery**:
-  - Course cards displaying credits, instructor, open assignment/exam counts, **current weighted grade average (%)**, and **100% score weight allocation checks**.
+  - Automatically reflects every subject's class time slots and venues in both a weekly grid view (`08:00–20:00`) and a sortable list view. Clicking any class block opens its subject & schedule editor directly.
 - **Assignments & Projects Database**:
   - Supports **Individual** and **Group** tags, **Post Date**, **Push Date (Official Submission Deadline)**, live **Time Remaining** countdowns, **Urgency** (`Low`, `Medium`, `High`), **Status**, inline **Score Weight (%)**, and inline **Earned Score**.
 - **Tests & Exams Database**:

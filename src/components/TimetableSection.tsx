@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { CalendarClock, Image as ImageIcon, List, LayoutGrid, Plus, Trash2, Upload } from 'lucide-react';
-import type { DayOfWeek, Subject, TimetableSlot, UploadedTimetableRef } from '../types';
+import { CalendarClock, List, LayoutGrid, MapPin, Pencil, Trash2 } from 'lucide-react';
+import type { DayOfWeek, Subject, TimetableSlot } from '../types';
 
 interface TimetableSectionProps {
   slots: TimetableSlot[];
   subjects: Subject[];
-  uploadedRef?: UploadedTimetableRef | null;
   compact?: boolean;
-  onOpenAddModal: (initialTab?: 'ai' | 'manual') => void;
-  onEditSlot: (slot: TimetableSlot) => void;
+  onEditSlotSubject: (slot: TimetableSlot) => void;
   onDeleteSlot: (id: string) => void;
 }
 
@@ -25,14 +23,11 @@ function timeToHours(t: string): number {
 export const TimetableSection: React.FC<TimetableSectionProps> = ({
   slots,
   subjects,
-  uploadedRef,
   compact = false,
-  onOpenAddModal,
-  onEditSlot,
+  onEditSlotSubject,
   onDeleteSlot,
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [showRefPreview, setShowRefPreview] = useState(false);
 
   const hasSunday = slots.some((s) => s.day === 'Sun');
   const visibleDays: DayOfWeek[] = hasSunday ? [...DAYS, 'Sun'] : DAYS;
@@ -55,18 +50,6 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {uploadedRef && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="btn-toggle-timetable-ref"
-              onClick={() => setShowRefPreview((v) => !v)}
-            >
-              <ImageIcon size={13} />
-              {showRefPreview ? 'Hide Source File' : `Source: ${uploadedRef.fileName}`}
-            </button>
-          )}
-
           <div className="segmented-tabs" role="tablist" aria-label="Timetable view mode">
             <button
               type="button"
@@ -89,47 +72,8 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
               </span>
             </button>
           </div>
-
-          <button
-            type="button"
-            className="btn btn-sm"
-            id="btn-upload-timetable-inline"
-            onClick={() => onOpenAddModal('ai')}
-          >
-            <Upload size={13} /> Upload Photo / PDF
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            id="btn-add-timetable-inline"
-            onClick={() => onOpenAddModal('manual')}
-          >
-            <Plus size={13} /> Add Class
-          </button>
         </div>
       </div>
-
-      {showRefPreview && uploadedRef && (
-        <div className="callout" style={{ marginBottom: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong>Imported Timetable Source: {uploadedRef.fileName}</strong>
-            <span style={{ fontSize: 11.5 }}>Imported {uploadedRef.importedAt}</span>
-          </div>
-          {uploadedRef.dataUrl && uploadedRef.mimeType.startsWith('image/') && (
-            <img
-              src={uploadedRef.dataUrl}
-              alt="Uploaded timetable reference"
-              style={{
-                marginTop: 10,
-                maxHeight: 280,
-                maxWidth: '100%',
-                borderRadius: 6,
-                border: '1px solid var(--border-subtle)',
-              }}
-            />
-          )}
-        </div>
-      )}
 
       {viewMode === 'grid' ? (
         <div className="timetable-wrapper">
@@ -151,7 +95,7 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                 <div
                   key={hr}
                   className="tt-time-label"
-                  style={{ height: compact ? 46 : HOUR_HEIGHT }}
+                  style={{ height: compact ? 48 : HOUR_HEIGHT }}
                 >
                   {String(hr).padStart(2, '0')}:00
                 </div>
@@ -159,7 +103,7 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
             </div>
 
             {visibleDays.map((day) => {
-              const rowHeight = compact ? 46 : HOUR_HEIGHT;
+              const rowHeight = compact ? 48 : HOUR_HEIGHT;
               const daySlots = slots.filter((s) => s.day === day);
               return (
                 <div
@@ -172,25 +116,38 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                 >
                   {daySlots.map((slot) => {
                     const startH = Math.max(START_HOUR, timeToHours(slot.startTime));
-                    const endH = Math.min(END_HOUR, Math.max(startH + 0.75, timeToHours(slot.endTime)));
+                    const endH = Math.min(END_HOUR, Math.max(startH + 0.85, timeToHours(slot.endTime)));
                     const top = (startH - START_HOUR) * rowHeight + 2;
-                    const height = Math.max(36, (endH - startH) * rowHeight - 4);
+                    const height = Math.max(40, (endH - startH) * rowHeight - 4);
+                    const venue = (slot.room || 'TBA').trim();
 
                     return (
                       <div
                         key={slot.id}
                         className={`tt-slot-card ${getSlotTagClass(slot)}`}
                         style={{ top, height }}
-                        onClick={() => onEditSlot(slot)}
-                        title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, ${slot.room})`}
+                        onClick={() => onEditSlotSubject(slot)}
+                        title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, Venue: ${venue}). Click to edit subject & schedule.`}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
                           <span className="tt-slot-code">{slot.courseCode}</span>
-                          <span style={{ fontSize: 10, opacity: 0.8 }}>{slot.sessionType}</span>
+                          <span style={{ fontSize: 10, opacity: 0.82 }}>{slot.sessionType}</span>
                         </div>
                         {!compact && <div className="tt-slot-title">{slot.courseTitle}</div>}
                         <div className="tt-slot-meta">
-                          {slot.startTime}–{slot.endTime} · {slot.room}
+                          {slot.startTime}–{slot.endTime}
+                        </div>
+                        <div
+                          className="tt-slot-meta"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            fontWeight: 500,
+                          }}
+                        >
+                          <MapPin size={10} />
+                          <span>{venue}</span>
                         </div>
                       </div>
                     );
@@ -208,17 +165,17 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                 <tr>
                   <th>Day</th>
                   <th>Time</th>
-                  <th>Course</th>
+                  <th>Subject</th>
                   <th>Session</th>
-                  <th>Room / Venue</th>
-                  <th style={{ width: 72 }}></th>
+                  <th>Venue</th>
+                  <th style={{ width: 84 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {slots.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="empty-state">
-                      No classes added yet. Click &ldquo;Upload Photo / PDF&rdquo; or &ldquo;Add Class&rdquo; to build your semester schedule.
+                      No class sessions scheduled yet. Use &ldquo;Add Subject&rdquo; (or edit any subject) to add weekly class times and venues.
                     </td>
                   </tr>
                 ) : (
@@ -244,20 +201,21 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                         <td>
                           <span className="badge status-Not-Started">{slot.sessionType}</span>
                         </td>
-                        <td>{slot.room}</td>
+                        <td>{(slot.room || 'TBA').trim()}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 4 }}>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              onClick={() => onEditSlot(slot)}
+                              aria-label={`Edit ${slot.courseCode} schedule`}
+                              onClick={() => onEditSlotSubject(slot)}
                             >
-                              Edit
+                              <Pencil size={12} /> Edit
                             </button>
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm"
-                              aria-label={`Delete ${slot.courseCode}`}
+                              aria-label={`Delete ${slot.courseCode} session`}
                               onClick={() => onDeleteSlot(slot.id)}
                             >
                               <Trash2 size={13} />

@@ -1,10 +1,20 @@
 import React from 'react';
-import { BookOpen, CheckCircle2, AlertTriangle, Plus, SlidersHorizontal, Pencil } from 'lucide-react';
-import type { AssignmentItem, ExamItem, Subject } from '../types';
+import {
+  BookOpen,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  MapPin,
+  Plus,
+  SlidersHorizontal,
+  Pencil,
+} from 'lucide-react';
+import type { AssignmentItem, ExamItem, Subject, TimetableSlot } from '../types';
 import { computeSubjectGradeSummary } from '../utils/academicMath';
 
 interface SubjectsGalleryProps {
   subjects: Subject[];
+  timetable: TimetableSlot[];
   assignments: AssignmentItem[];
   exams: ExamItem[];
   onAddSubject: () => void;
@@ -14,6 +24,7 @@ interface SubjectsGalleryProps {
 
 export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
   subjects,
+  timetable,
   assignments,
   exams,
   onAddSubject,
@@ -43,7 +54,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
 
       {subjects.length === 0 ? (
         <div className="db-container empty-state">
-          No subjects added yet. Click &ldquo;Add Subject&rdquo; to set up your semester courses.
+          No subjects added yet. Click &ldquo;Add Subject&rdquo; to set up your courses and weekly class schedule.
         </div>
       ) : (
         <div className="subject-gallery">
@@ -55,6 +66,11 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
             const upcomingExams = exams.filter(
               (e) => e.subjectId === sub.id && e.status !== 'Completed',
             ).length;
+            const subjectSlots = timetable.filter(
+              (slot) =>
+                slot.subjectId === sub.id ||
+                slot.courseCode.toLowerCase() === sub.code.toLowerCase(),
+            );
 
             return (
               <article key={sub.id} className="subject-card">
@@ -84,6 +100,46 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                       <span>{sub.semester}</span>
                     </div>
                   </div>
+
+                  {/* Weekly Class Schedule & Venues */}
+                  {subjectSlots.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {subjectSlots.map((slot) => (
+                        <div
+                          key={slot.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            fontSize: 11.5,
+                            color: 'var(--text-secondary)',
+                            background: 'var(--bg-subtle)',
+                            padding: '4px 8px',
+                            borderRadius: 5,
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Clock size={11} />
+                            <strong>{slot.day}</strong> {slot.startTime}–{slot.endTime}
+                            <span style={{ color: 'var(--text-muted)' }}>({slot.sessionType})</span>
+                          </span>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 11,
+                            }}
+                          >
+                            <MapPin size={10} />
+                            {(slot.room || 'TBA').trim()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Current Grade & Weight Progress */}
                   <div
