@@ -32,6 +32,9 @@ export interface SidebarShellProps {
   onSetCollapsed: (collapsed: boolean) => void;
   onSelectTab: (tab: NavTab) => void;
   onAddSubject: () => void;
+  onAddAssignment: () => void;
+  onAddExam: () => void;
+  onAddActivity: () => void;
   onOpenWeightsManager: () => void;
   onExportPdf: () => void;
   onQuickExportJson: () => void;
@@ -64,6 +67,9 @@ export function SidebarShell({
   onSetCollapsed,
   onSelectTab,
   onAddSubject,
+  onAddAssignment,
+  onAddExam,
+  onAddActivity,
   onOpenWeightsManager,
   onExportPdf,
   onQuickExportJson,
@@ -252,6 +258,39 @@ export function SidebarShell({
               <span className="nav-item-left">
                 <Plus size={14} />
                 <span>Add Subject</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="sidebar-add-assignment"
+              onClick={onAddAssignment}
+            >
+              <span className="nav-item-left">
+                <Plus size={14} />
+                <span>Add Assignment</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="sidebar-add-exam"
+              onClick={onAddExam}
+            >
+              <span className="nav-item-left">
+                <Plus size={14} />
+                <span>Add Test / Exam</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="sidebar-add-activity"
+              onClick={onAddActivity}
+            >
+              <span className="nav-item-left">
+                <Plus size={14} />
+                <span>Add Activity</span>
               </span>
             </button>
             <button

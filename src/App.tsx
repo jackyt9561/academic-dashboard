@@ -23,7 +23,10 @@ import type {
   Subject,
   TimetableSlot,
 } from './types';
-import { buildInitialAcademicState } from './data/seedData';
+import {
+  buildInitialAcademicState,
+  stripLegacySeedPlaceholders,
+} from './data/seedData';
 import {
   computeSubjectGradeSummary,
   computeTimeRemaining,
@@ -52,6 +55,7 @@ import {
 const STORAGE_KEY = 'studydesk_academic_state_v1';
 const THEME_KEY = 'studydesk_theme';
 const SIDEBAR_COLLAPSED_KEY = 'studydesk_sidebar_collapsed';
+const PLACEHOLDERS_PURGED_KEY = 'studydesk_placeholders_purged_v1';
 
 const COLOR_CYCLE: Subject['colorTag'][] = [
   'sage',
@@ -68,9 +72,16 @@ function loadSavedState(): AcademicState {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (validateImportedState(parsed)) {
+        if (localStorage.getItem(PLACEHOLDERS_PURGED_KEY) !== 'true') {
+          const cleaned = stripLegacySeedPlaceholders(parsed);
+          localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+          return cleaned;
+        }
         return parsed;
       }
     }
+    localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
   } catch {
     // ignore corrupt storage
   }
@@ -471,6 +482,9 @@ export function App() {
         onSetCollapsed={setSidebarCollapsed}
         onSelectTab={setActiveTab}
         onAddSubject={() => setSubjectModal({ open: true, editing: null })}
+        onAddAssignment={() => setAssignmentModal({ open: true, editing: null })}
+        onAddExam={() => setExamModal({ open: true, editing: null })}
+        onAddActivity={() => setActivityModal({ open: true })}
         onOpenWeightsManager={() => setWeightsModal({ open: true })}
         onExportPdf={handleExportPdf}
         onQuickExportJson={handleQuickExportJSON}
@@ -489,7 +503,7 @@ export function App() {
             </div>
           </div>
 
-          {/* Explicit User Action Buttons (Add Timetable removed — merged into Add Subject) */}
+          {/* Explicit User Action Buttons */}
           <div className="quick-actions-bar">
             <button
               type="button"
@@ -506,6 +520,14 @@ export function App() {
               onClick={() => setAssignmentModal({ open: true, editing: null })}
             >
               <Plus size={13} /> Add Assignment
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              id="qa-add-exam"
+              onClick={() => setExamModal({ open: true, editing: null })}
+            >
+              <Plus size={13} /> Add Test / Exam
             </button>
             <button
               type="button"
@@ -752,7 +774,6 @@ export function App() {
             setState((prev) => ({ ...prev, semesterTitle, studentName }))
           }
           onImportState={(newState) => setState(newState)}
-          onResetSample={() => setState(buildInitialAcademicState())}
           onClearAll={() =>
             setState({
               semesterTitle: 'My Academic Semester',

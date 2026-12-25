@@ -4,7 +4,6 @@ import {
   Download,
   FileUp,
   Plus,
-  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -63,7 +62,7 @@ export const SubjectModal: React.FC<{
   const [name, setName] = useState(editing?.name || '');
   const [instructor, setInstructor] = useState(editing?.instructor || '');
   const [credits, setCredits] = useState(editing?.credits ?? 3);
-  const [semester, setSemester] = useState(editing?.semester || 'Sem 1');
+  const [semester, setSemester] = useState(editing?.semester || '');
   const [colorTag, setColorTag] = useState<Subject['colorTag']>(
     editing?.colorTag || 'sage',
   );
@@ -134,7 +133,7 @@ export const SubjectModal: React.FC<{
       name: normalizedName,
       instructor: normalizedInstructor,
       credits: Number(credits) || 3,
-      semester: semester.trim() || 'Sem 1',
+      semester: semester.trim(),
       colorTag,
       notes: notes.trim(),
     };
@@ -178,7 +177,6 @@ export const SubjectModal: React.FC<{
                 id="subject-code-input"
                 required
                 className="input-control"
-                placeholder="e.g. COMP 3314"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
@@ -208,7 +206,6 @@ export const SubjectModal: React.FC<{
                 id="subject-name-input"
                 required
                 className="input-control"
-                placeholder="e.g. Machine Learning & Pattern Recognition"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -221,7 +218,6 @@ export const SubjectModal: React.FC<{
               <input
                 id="subject-instructor-input"
                 className="input-control"
-                placeholder="e.g. Prof. K. Wong"
                 value={instructor}
                 onChange={(e) => setInstructor(e.target.value)}
               />
@@ -234,7 +230,6 @@ export const SubjectModal: React.FC<{
               <input
                 id="subject-semester-input"
                 className="input-control"
-                placeholder="e.g. Sem 1"
                 value={semester}
                 onChange={(e) => setSemester(e.target.value)}
               />
@@ -271,7 +266,6 @@ export const SubjectModal: React.FC<{
               <input
                 id="subject-notes-input"
                 className="input-control"
-                placeholder="e.g. Weekly labs + group capstone"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
@@ -407,7 +401,6 @@ export const SubjectModal: React.FC<{
                               aria-label={`Session ${idx + 1} venue`}
                               className="input-control"
                               style={{ minWidth: 135, padding: '4px 8px' }}
-                              placeholder="e.g. CYM 105"
                               value={row.room}
                               onChange={(e) =>
                                 handleUpdateSession(row.id, { room: e.target.value })
@@ -558,13 +551,13 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Subject *</label>
+              <label className="form-label">Subject</label>
               <select
-                required
                 className="select-control"
                 value={subjectId}
                 onChange={(e) => setSubjectId(e.target.value)}
               >
+                <option value="">— Unassigned / General —</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -751,13 +744,13 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Subject *</label>
+              <label className="form-label">Subject</label>
               <select
-                required
                 className="select-control"
                 value={subjectId}
                 onChange={(e) => setSubjectId(e.target.value)}
               >
+                <option value="">— Unassigned / General —</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -986,7 +979,7 @@ export const InternshipModal: React.FC<{
 }> = ({ editing, defaultStage = 'Saved', onClose, onSave }) => {
   const [company, setCompany] = useState(editing?.company || '');
   const [role, setRole] = useState(editing?.role || '');
-  const [location, setLocation] = useState(editing?.location || 'Hong Kong');
+  const [location, setLocation] = useState(editing?.location || '');
   const [stage, setStage] = useState<InternshipStage>(editing?.stage || defaultStage);
   const [deadline, setDeadline] = useState(editing?.deadline || toISODateOffset(10));
   const [appliedDate, setAppliedDate] = useState(editing?.appliedDate || '');
@@ -1001,7 +994,7 @@ export const InternshipModal: React.FC<{
         id: editing?.id || createId('int'),
         company: company.trim(),
         role: role.trim(),
-        location: location.trim() || 'Remote',
+        location: location.trim() || '—',
         stage,
         deadline,
         appliedDate: appliedDate || undefined,
@@ -1032,7 +1025,6 @@ export const InternshipModal: React.FC<{
               <input
                 required
                 className="input-control"
-                placeholder="e.g. Jane Street, Google, HSBC"
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
               />
@@ -1043,7 +1035,6 @@ export const InternshipModal: React.FC<{
               <input
                 required
                 className="input-control"
-                placeholder="e.g. Summer SWE Intern"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
               />
@@ -1069,7 +1060,6 @@ export const InternshipModal: React.FC<{
               <label className="form-label">Location</label>
               <input
                 className="input-control"
-                placeholder="e.g. Hong Kong / Hybrid"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
               />
@@ -1100,7 +1090,6 @@ export const InternshipModal: React.FC<{
               <input
                 type="url"
                 className="input-control"
-                placeholder="https://..."
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
               />
@@ -1110,7 +1099,6 @@ export const InternshipModal: React.FC<{
               <label className="form-label">Notes / Interview Progress</label>
               <input
                 className="input-control"
-                placeholder="e.g. Referral submitted, OA due Friday"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
@@ -1172,191 +1160,208 @@ export const WeightsManagerModal: React.FC<{
         </div>
 
         <div className="modal-body">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <label className="form-label">Subject:</label>
-              <select
-                className="select-control"
-                value={selectedSubId}
-                onChange={(e) => setSelectedSubId(e.target.value)}
+          {subjects.length === 0 ? (
+            <div className="callout">
+              No subjects added yet. Click &ldquo;Add Subject&rdquo; first to set up your courses and
+              manage their score weights.
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <label className="form-label">Subject:</label>
+                  <select
+                    className="select-control"
+                    value={selectedSubId}
+                    onChange={(e) => setSelectedSubId(e.target.value)}
+                  >
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} — {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {summary && (
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span
-                  className={`badge badge-mono ${
-                    summary.weightStatus === 'exact'
-                      ? 'status-Submitted'
-                      : summary.weightStatus === 'over'
-                        ? 'urgency-High'
-                        : 'urgency-Medium'
-                  }`}
-                >
-                  Total Weight: {summary.totalAllocatedWeight}% / 100%
-                </span>
-                <span className="badge badge-mono tag-slate">
-                  {summary.currentAveragePercent !== null
-                    ? `Current Avg: ${summary.currentAveragePercent}%`
-                    : 'No scores entered yet'}
-                </span>
+                {summary && (
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span
+                      className={`badge badge-mono ${
+                        summary.weightStatus === 'exact'
+                          ? 'status-Submitted'
+                          : summary.weightStatus === 'over'
+                            ? 'urgency-High'
+                            : 'urgency-Medium'
+                      }`}
+                    >
+                      Total Weight: {summary.totalAllocatedWeight}% / 100%
+                    </span>
+                    <span className="badge badge-mono tag-slate">
+                      {summary.currentAveragePercent !== null
+                        ? `Current Avg: ${summary.currentAveragePercent}%`
+                        : 'No scores entered yet'}
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="db-container">
-            <div className="table-scroll">
-              <table className="notion-table">
-                <thead>
-                  <tr>
-                    <th>Assessment</th>
-                    <th>Kind</th>
-                    <th style={{ textAlign: 'right' }}>Score Weight (%)</th>
-                    <th style={{ textAlign: 'right' }}>Earned Score</th>
-                    <th style={{ textAlign: 'right' }}>Weighted Contribution</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {subAssignments.length === 0 && subExams.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="empty-state">
-                        No assignments, tests, or exams linked to this subject yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    <>
-                      {subAssignments.map((a) => {
-                        const contrib =
-                          a.earnedScore !== null && a.maxScore > 0
-                            ? ((a.earnedScore / a.maxScore) * a.scoreWeight).toFixed(1)
-                            : '—';
-                        return (
-                          <tr key={a.id}>
-                            <td style={{ fontWeight: 500 }}>{a.title}</td>
-                            <td>
-                              <span className="badge status-Not-Started">
-                                Assignment ({a.workType})
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={0.5}
-                                className="inline-number-input"
-                                value={a.scoreWeight}
-                                onChange={(e) =>
-                                  onUpdateAssignment(a.id, {
-                                    scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                              />
-                              %
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <input
-                                type="number"
-                                min={0}
-                                max={a.maxScore}
-                                step={0.5}
-                                placeholder="—"
-                                className="inline-number-input"
-                                value={a.earnedScore ?? ''}
-                                onChange={(e) =>
-                                  onUpdateAssignment(a.id, {
-                                    earnedScore:
-                                      e.target.value === ''
-                                        ? null
-                                        : Math.max(0, Number(e.target.value)),
-                                  })
-                                }
-                              />
-                              /{a.maxScore}
-                            </td>
-                            <td
-                              style={{
-                                textAlign: 'right',
-                                fontFamily: 'var(--font-mono)',
-                                fontSize: 12.5,
-                              }}
-                            >
-                              {contrib !== '—' ? `${contrib} / ${a.scoreWeight}%` : '—'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {subExams.map((ex) => {
-                        const contrib =
-                          ex.earnedScore !== null && ex.maxScore > 0
-                            ? ((ex.earnedScore / ex.maxScore) * ex.scoreWeight).toFixed(1)
-                            : '—';
-                        return (
-                          <tr key={ex.id}>
-                            <td style={{ fontWeight: 500 }}>{ex.title}</td>
-                            <td>
-                              <span className="badge tag-amber">{ex.examType}</span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <input
-                                type="number"
-                                min={0}
-                                max={100}
-                                step={0.5}
-                                className="inline-number-input"
-                                value={ex.scoreWeight}
-                                onChange={(e) =>
-                                  onUpdateExam(ex.id, {
-                                    scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                              />
-                              %
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <input
-                                type="number"
-                                min={0}
-                                max={ex.maxScore}
-                                step={0.5}
-                                placeholder="—"
-                                className="inline-number-input"
-                                value={ex.earnedScore ?? ''}
-                                onChange={(e) =>
-                                  onUpdateExam(ex.id, {
-                                    earnedScore:
-                                      e.target.value === ''
-                                        ? null
-                                        : Math.max(0, Number(e.target.value)),
-                                  })
-                                }
-                              />
-                              /{ex.maxScore}
-                            </td>
-                            <td
-                              style={{
-                                textAlign: 'right',
-                                fontFamily: 'var(--font-mono)',
-                                fontSize: 12.5,
-                              }}
-                            >
-                              {contrib !== '—' ? `${contrib} / ${ex.scoreWeight}%` : '—'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+              <div className="db-container">
+                <div className="table-scroll">
+                  <table className="notion-table">
+                    <thead>
+                      <tr>
+                        <th>Assessment</th>
+                        <th>Kind</th>
+                        <th style={{ textAlign: 'right' }}>Score Weight (%)</th>
+                        <th style={{ textAlign: 'right' }}>Earned Score</th>
+                        <th style={{ textAlign: 'right' }}>Weighted Contribution</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {subAssignments.length === 0 && subExams.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="empty-state">
+                            No assignments, tests, or exams linked to this subject yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {subAssignments.map((a) => {
+                            const contrib =
+                              a.earnedScore !== null && a.maxScore > 0
+                                ? ((a.earnedScore / a.maxScore) * a.scoreWeight).toFixed(1)
+                                : '—';
+                            return (
+                              <tr key={a.id}>
+                                <td style={{ fontWeight: 500 }}>{a.title}</td>
+                                <td>
+                                  <span className="badge status-Not-Started">
+                                    Assignment ({a.workType})
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={0.5}
+                                    className="inline-number-input"
+                                    value={a.scoreWeight}
+                                    onChange={(e) =>
+                                      onUpdateAssignment(a.id, {
+                                        scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                  />
+                                  %
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={a.maxScore}
+                                    step={0.5}
+                                    placeholder="—"
+                                    className="inline-number-input"
+                                    value={a.earnedScore ?? ''}
+                                    onChange={(e) =>
+                                      onUpdateAssignment(a.id, {
+                                        earnedScore:
+                                          e.target.value === ''
+                                            ? null
+                                            : Math.max(0, Number(e.target.value)),
+                                      })
+                                    }
+                                  />
+                                  /{a.maxScore}
+                                </td>
+                                <td
+                                  style={{
+                                    textAlign: 'right',
+                                    fontFamily: 'var(--font-mono)',
+                                    fontSize: 12.5,
+                                  }}
+                                >
+                                  {contrib !== '—' ? `${contrib} / ${a.scoreWeight}%` : '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {subExams.map((ex) => {
+                            const contrib =
+                              ex.earnedScore !== null && ex.maxScore > 0
+                                ? ((ex.earnedScore / ex.maxScore) * ex.scoreWeight).toFixed(1)
+                                : '—';
+                            return (
+                              <tr key={ex.id}>
+                                <td style={{ fontWeight: 500 }}>{ex.title}</td>
+                                <td>
+                                  <span className="badge tag-amber">{ex.examType}</span>
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    step={0.5}
+                                    className="inline-number-input"
+                                    value={ex.scoreWeight}
+                                    onChange={(e) =>
+                                      onUpdateExam(ex.id, {
+                                        scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                  />
+                                  %
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={ex.maxScore}
+                                    step={0.5}
+                                    placeholder="—"
+                                    className="inline-number-input"
+                                    value={ex.earnedScore ?? ''}
+                                    onChange={(e) =>
+                                      onUpdateExam(ex.id, {
+                                        earnedScore:
+                                          e.target.value === ''
+                                            ? null
+                                            : Math.max(0, Number(e.target.value)),
+                                      })
+                                    }
+                                  />
+                                  /{ex.maxScore}
+                                </td>
+                                <td
+                                  style={{
+                                    textAlign: 'right',
+                                    fontFamily: 'var(--font-mono)',
+                                    fontSize: 12.5,
+                                  }}
+                                >
+                                  {contrib !== '—' ? `${contrib} / ${ex.scoreWeight}%` : '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="modal-footer">
@@ -1369,19 +1374,17 @@ export const WeightsManagerModal: React.FC<{
   );
 };
 
-/* 7. Workspace Settings & JSON Backup Modal */
+/* 8. Workspace Settings & JSON Backup Modal */
 export const BackupSettingsModal: React.FC<{
   state: AcademicState;
   onUpdateHeader: (semesterTitle: string, studentName: string) => void;
   onImportState: (newState: AcademicState) => void;
-  onResetSample: () => void;
   onClearAll: () => void;
   onClose: () => void;
 }> = ({
   state,
   onUpdateHeader,
   onImportState,
-  onResetSample,
   onClearAll,
   onClose,
 }) => {
@@ -1496,23 +1499,13 @@ export const BackupSettingsModal: React.FC<{
               </button>
               <button
                 type="button"
-                className="btn"
-                onClick={() => {
-                  onResetSample();
-                  setFeedback('Restored sample semester dataset.');
-                }}
-              >
-                <RotateCcw size={14} /> Reset Sample Data
-              </button>
-              <button
-                type="button"
                 className="btn btn-danger"
                 onClick={() => {
                   onClearAll();
                   setFeedback('Cleared workspace to start empty.');
                 }}
               >
-                <Trash2 size={14} /> Start Blank
+                <Trash2 size={14} /> Clear All Data
               </button>
             </div>
 

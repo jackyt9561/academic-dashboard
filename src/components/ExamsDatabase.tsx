@@ -41,7 +41,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <GraduationCap size={18} />
-          <h2 className="section-title">Tests & Exams Database</h2>
+          <h2 className="section-title">Tests & Exams</h2>
           <span className="badge badge-mono tag-ochre">
             {exams.filter((e) => e.status !== 'Completed').length} upcoming
           </span>

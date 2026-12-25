@@ -67,7 +67,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <ClipboardList size={18} />
-          <h2 className="section-title">Assignments & Projects Database</h2>
+          <h2 className="section-title">Assignments & Projects</h2>
           <span className="badge badge-mono tag-ochre">
             {assignments.filter((a) => a.status !== 'Submitted').length} active
           </span>

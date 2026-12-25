@@ -11,9 +11,9 @@ A Notion-inspired, static client-side academic study and internship management d
   - Course cards display credits, instructor, weekly schedule & venues, open assignment/exam counts, **current weighted grade average (%)**, and **100% score weight allocation checks**.
 - **Semester Class Timetable**:
   - Automatically reflects every subject's class time slots and venues in both a weekly grid view (`08:00–20:00`) and a sortable list view. Clicking any class block opens its subject & schedule editor directly.
-- **Assignments & Projects Database**:
+- **Assignments & Projects**:
   - Supports **Individual** and **Group** tags, **Post Date**, **Push Date (Official Submission Deadline)**, live **Time Remaining** countdowns, **Urgency** (`Low`, `Medium`, `High`), **Status**, inline **Score Weight (%)**, and inline **Earned Score**.
-- **Tests & Exams Database**:
+- **Tests & Exams**:
   - Tracks quizzes, midterms, and final exams with dates, times, venues, countdowns, score weights (%), and earned scores.
 - **Unified Score Weights & Grades Manager**:
   - Adjust weights and earned scores across all assignments, tests, and exams for any subject in one view while verifying weights sum to `100%`.
