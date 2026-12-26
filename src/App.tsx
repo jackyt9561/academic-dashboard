@@ -15,6 +15,7 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -59,6 +60,7 @@ import {
 } from './utils/academicMath';
 import { downloadSemesterIcs } from './utils/exportIcs';
 import { exportWholePageToPdf } from './utils/exportPdf';
+import { useIsMobile } from './utils/useIsMobile';
 import {
   auth,
   ensureLocalhostNotLoopbackIp,
@@ -76,6 +78,11 @@ import {
   type SidebarNavItem,
   type SyncStatus,
 } from './components/SidebarShell';
+import {
+  MobileBottomNav,
+  MobileOverviewDigest,
+  MobileQuickActionsSheet,
+} from './components/MobileNavAndSheet';
 import { TimetableSection } from './components/TimetableSection';
 import { SubjectsGallery } from './components/SubjectsGallery';
 import { AssignmentsDatabase } from './components/AssignmentsDatabase';
@@ -133,6 +140,7 @@ function readLegacyLocalSnapshotForMigration(): AcademicState | null {
 }
 
 export function App() {
+  const isMobile = useIsMobile();
   const [state, setState] = useState<AcademicState>(() => buildInitialAcademicState());
   const stateRef = useRef<AcademicState>(state);
   useEffect(() => {
@@ -152,6 +160,8 @@ export function App() {
   const legacyMigrationRef = useRef<AcademicState | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [mobileQuickSheetOpen, setMobileQuickSheetOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
@@ -160,8 +170,9 @@ export function App() {
     } catch {
       // ignore preference read error
     }
-    return typeof window !== 'undefined' ? window.innerWidth <= 900 : false;
+    return false;
   });
+  const effectiveSidebarCollapsed = isMobile ? !mobileDrawerOpen : sidebarCollapsed;
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const pageContainerRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -976,8 +987,8 @@ export function App() {
 
   return (
     <div
-      className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
-      data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+      className={`app-shell ${effectiveSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      data-sidebar-collapsed={effectiveSidebarCollapsed ? 'true' : 'false'}
     >
       <SidebarShell
         studentName={state.studentName}
@@ -985,15 +996,27 @@ export function App() {
         activeSemesterId={state.activeSemesterId}
         navItems={navItems}
         activeTab={activeTab}
-        collapsed={sidebarCollapsed}
+        collapsed={effectiveSidebarCollapsed}
         theme={theme}
         isExportingPdf={isExportingPdf}
         account={account}
         syncStatus={syncStatus}
         onSignInGoogle={() => void handleSignInGoogle()}
         onSignOutGoogle={() => void handleSignOutGoogle()}
-        onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
-        onSetCollapsed={setSidebarCollapsed}
+        onToggleCollapsed={() => {
+          if (isMobile) {
+            setMobileDrawerOpen((o) => !o);
+          } else {
+            setSidebarCollapsed((c) => !c);
+          }
+        }}
+        onSetCollapsed={(nextCollapsed) => {
+          if (isMobile) {
+            setMobileDrawerOpen(!nextCollapsed);
+          } else {
+            setSidebarCollapsed(nextCollapsed);
+          }
+        }}
         onSelectTab={setActiveTab}
         onSwitchSemester={handleSwitchSemester}
         onPromptNewSemester={() => setNewSemPromptOpen(true)}
@@ -1012,118 +1035,193 @@ export function App() {
       {/* Main Content Area */}
       <div className="main-pane">
         <header className="topbar" data-pdf-hide="true">
-          <div className="topbar-left">
-            <div className="breadcrumb">
-              <span>{state.studentName}</span>
-              <span>/</span>
-              <span>{state.semesterTitle}</span>
-              <span>/</span>
-              <strong>{activeNavMeta.label}</strong>
-            </div>
-          </div>
-
-          <div className="quick-actions-bar">
-            {account ? (
-              <>
-                <span
-                  id="topbar-sync-status"
-                  className={`sync-pill ${
-                    syncStatus === 'saving'
-                      ? 'saving'
-                      : syncStatus === 'synced'
-                        ? 'synced'
-                        : ''
-                  }`}
-                  title={account.email || 'Signed in with Google'}
+          {isMobile ? (
+            <div className="mobile-topbar-row">
+              <div className="mobile-topbar-left">
+                <button
+                  type="button"
+                  id="btn-mobile-drawer"
+                  className="mobile-drawer-trigger"
+                  aria-label="Open navigation menu"
+                  onClick={() => setMobileDrawerOpen(true)}
                 >
-                  {syncStatus === 'saving' ? (
-                    <RefreshCw size={11} />
-                  ) : (
-                    <CheckCircle2 size={11} />
-                  )}
-                  <span>
-                    {syncStatus === 'saving' ? 'Saving...' : 'Synced'}
-                  </span>
-                </span>
+                  <Menu size={17} />
+                </button>
+                <select
+                  id="mobile-semester-select"
+                  aria-label="Switch active semester"
+                  className="mobile-term-select"
+                  value={state.activeSemesterId}
+                  onChange={(e) => handleSwitchSemester(e.target.value)}
+                >
+                  {state.semesters.map((sem) => (
+                    <option key={sem.id} value={sem.id}>
+                      {sem.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mobile-topbar-right">
+                {account ? (
+                  <button
+                    type="button"
+                    id="topbar-sync-status"
+                    className={`sync-pill ${
+                      syncStatus === 'saving'
+                        ? 'saving'
+                        : syncStatus === 'synced'
+                          ? 'synced'
+                          : ''
+                    }`}
+                    style={{ cursor: 'pointer' }}
+                    title={account.email || 'Account sync settings'}
+                    onClick={() => setSettingsOpen(true)}
+                  >
+                    {syncStatus === 'saving' ? (
+                      <RefreshCw size={11} />
+                    ) : (
+                      <CheckCircle2 size={11} />
+                    )}
+                    <span>{syncStatus === 'saving' ? 'Saving' : 'Synced'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    id="btn-google-signin"
+                    onClick={() => void handleSignInGoogle()}
+                  >
+                    <LogIn size={13} /> Sign in
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  id="btn-mobile-quick-add"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setMobileQuickSheetOpen(true)}
+                >
+                  <Plus size={14} /> Add
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="topbar-left">
+                <div className="breadcrumb">
+                  <span>{state.studentName}</span>
+                  <span>/</span>
+                  <span>{state.semesterTitle}</span>
+                  <span>/</span>
+                  <strong>{activeNavMeta.label}</strong>
+                </div>
+              </div>
+
+              <div className="quick-actions-bar">
+                {account ? (
+                  <>
+                    <span
+                      id="topbar-sync-status"
+                      className={`sync-pill ${
+                        syncStatus === 'saving'
+                          ? 'saving'
+                          : syncStatus === 'synced'
+                            ? 'synced'
+                            : ''
+                      }`}
+                      title={account.email || 'Signed in with Google'}
+                    >
+                      {syncStatus === 'saving' ? (
+                        <RefreshCw size={11} />
+                      ) : (
+                        <CheckCircle2 size={11} />
+                      )}
+                      <span>
+                        {syncStatus === 'saving' ? 'Saving...' : 'Synced'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      id="btn-google-signout"
+                      onClick={() => void handleSignOutGoogle()}
+                    >
+                      <LogOut size={13} /> Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    id="btn-google-signin"
+                    onClick={() => void handleSignInGoogle()}
+                  >
+                    <LogIn size={13} /> Sign in with Google
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="btn btn-sm"
-                  id="btn-google-signout"
-                  onClick={() => void handleSignOutGoogle()}
+                  id="qa-add-subject"
+                  onClick={() => setSubjectModal({ open: true, editing: null })}
                 >
-                  <LogOut size={13} /> Sign Out
+                  <Plus size={13} /> Add Subject
                 </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                id="btn-google-signin"
-                onClick={() => void handleSignInGoogle()}
-              >
-                <LogIn size={13} /> Sign in with Google
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-add-subject"
-              onClick={() => setSubjectModal({ open: true, editing: null })}
-            >
-              <Plus size={13} /> Add Subject
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-add-assignment"
-              onClick={() => setAssignmentModal({ open: true, editing: null })}
-            >
-              <Plus size={13} /> Add Assignment
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-add-exam"
-              onClick={() => setExamModal({ open: true, editing: null })}
-            >
-              <Plus size={13} /> Add Test / Exam
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-add-activity"
-              onClick={() => setActivityModal({ open: true, editing: null })}
-            >
-              <Plus size={13} /> Add Activity
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-edit-weights"
-              onClick={() => setWeightsModal({ open: true })}
-            >
-              <SlidersHorizontal size={13} /> Edit Score Weights
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-export-ics"
-              onClick={handleExportIcs}
-            >
-              <CalendarPlus size={13} /> Export .ics
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              id="qa-export-pdf"
-              disabled={isExportingPdf}
-              onClick={handleExportPdf}
-            >
-              {isExportingPdf ? <Loader2 size={13} /> : <FileDown size={13} />}
-              {isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}
-            </button>
-          </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-add-assignment"
+                  onClick={() => setAssignmentModal({ open: true, editing: null })}
+                >
+                  <Plus size={13} /> Add Assignment
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-add-exam"
+                  onClick={() => setExamModal({ open: true, editing: null })}
+                >
+                  <Plus size={13} /> Add Test / Exam
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-add-activity"
+                  onClick={() => setActivityModal({ open: true, editing: null })}
+                >
+                  <Plus size={13} /> Add Activity
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-edit-weights"
+                  onClick={() => setWeightsModal({ open: true })}
+                >
+                  <SlidersHorizontal size={13} /> Edit Score Weights
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-export-ics"
+                  onClick={handleExportIcs}
+                >
+                  <CalendarPlus size={13} /> Export .ics
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="qa-export-pdf"
+                  disabled={isExportingPdf}
+                  onClick={handleExportPdf}
+                >
+                  {isExportingPdf ? <Loader2 size={13} /> : <FileDown size={13} />}
+                  {isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}
+                </button>
+              </div>
+            </>
+          )}
         </header>
 
         <main ref={pageContainerRef} className="page-container">
@@ -1140,18 +1238,26 @@ export function App() {
                 {authBanner?.message ||
                   'Embedded preview windows block Google Sign-In popups. Open StudyDesk in a full browser tab to sign in and sync across devices.'}
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                {(authBanner?.showExternalLink || inEmbeddedPreview) && standaloneUrl && (
-                  <a
-                    id="link-open-in-browser-signin"
-                    className="btn btn-sm btn-primary"
-                    href={standaloneUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink size={13} /> Open in Browser to Sign In
-                  </a>
-                )}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {(authBanner?.showExternalLink || inEmbeddedPreview) &&
+                  standaloneUrl && (
+                    <a
+                      id="link-open-in-browser-signin"
+                      className="btn btn-sm btn-primary"
+                      href={standaloneUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink size={13} /> Open in Browser to Sign In
+                    </a>
+                  )}
                 {authBanner && (
                   <button
                     type="button"
@@ -1233,7 +1339,7 @@ export function App() {
                 >
                   {account
                     ? 'Add your subjects and deadlines, load your 2627 S1 Student Planner, or load a sample semester — every update syncs automatically to your Google Account.'
-                    : 'Sign in with Google so your workspace stays synced across your MacBook and Windows Desktop, or load your 2627 S1 planner or sample semester to get started.'}
+                    : 'Sign in with Google so your workspace stays synced across your phone, MacBook, and Windows Desktop, or load your 2627 S1 planner or sample semester to get started.'}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1253,13 +1359,15 @@ export function App() {
                 >
                   <Sparkles size={13} /> Load Sample Semester
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setSubjectModal({ open: true, editing: null })}
-                >
-                  <Plus size={13} /> Add First Subject
-                </button>
+                {!isMobile && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setSubjectModal({ open: true, editing: null })}
+                  >
+                    <Plus size={13} /> Add First Subject
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -1289,15 +1397,17 @@ export function App() {
           )}
 
           <div className="page-header">
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <h1 className="page-title">
                 {activeTab === 'overview' ? state.semesterTitle : activeNavMeta.label}
               </h1>
-              <p className="page-description">
-                {activeTab === 'overview'
-                  ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline across all your devices.'
-                  : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle}.`}
-              </p>
+              {!isMobile && (
+                <p className="page-description">
+                  {activeTab === 'overview'
+                    ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline across all your devices.'
+                    : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle}.`}
+                </p>
+              )}
             </div>
 
             {/* Multi-Semester Switcher & GPA Scale Controls on Page Header */}
@@ -1310,218 +1420,346 @@ export function App() {
                 flexWrap: 'wrap',
               }}
             >
-              <select
-                id="header-semester-select"
-                aria-label="Switch active semester"
-                className="select-control"
-                value={state.activeSemesterId}
-                onChange={(e) => handleSwitchSemester(e.target.value)}
-              >
-                {state.semesters.map((sem) => (
-                  <option key={sem.id} value={sem.id}>
-                    Term: {sem.title}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                id="btn-header-new-semester"
-                className="btn btn-sm"
-                onClick={() => setNewSemPromptOpen(true)}
-              >
-                <Plus size={12} /> New Term
-              </button>
-              <div
-                className="segmented-tabs"
-                role="radiogroup"
-                aria-label="GPA Scale"
-              >
-                <button
-                  type="button"
-                  id="gpa-scale-4-0"
-                  className={`segmented-tab ${state.gpaScale === '4.0' ? 'active' : ''}`}
-                  onClick={() => handleToggleGpaScale('4.0')}
+              {!isMobile && (
+                <>
+                  <select
+                    id="header-semester-select"
+                    aria-label="Switch active semester"
+                    className="select-control"
+                    value={state.activeSemesterId}
+                    onChange={(e) => handleSwitchSemester(e.target.value)}
+                  >
+                    {state.semesters.map((sem) => (
+                      <option key={sem.id} value={sem.id}>
+                        Term: {sem.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    id="btn-header-new-semester"
+                    className="btn btn-sm"
+                    onClick={() => setNewSemPromptOpen(true)}
+                  >
+                    <Plus size={12} /> New Term
+                  </button>
+                </>
+              )}
+
+              {(!isMobile || activeTab === 'overview' || activeTab === 'subjects') && (
+                <div
+                  className="segmented-tabs"
+                  role="radiogroup"
+                  aria-label="GPA Scale"
                 >
-                  4.0 GPA
-                </button>
-                <button
-                  type="button"
-                  id="gpa-scale-4-3"
-                  className={`segmented-tab ${state.gpaScale === '4.3' ? 'active' : ''}`}
-                  onClick={() => handleToggleGpaScale('4.3')}
-                >
-                  4.3 GPA
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    id="gpa-scale-4-0"
+                    className={`segmented-tab ${state.gpaScale === '4.0' ? 'active' : ''}`}
+                    onClick={() => handleToggleGpaScale('4.0')}
+                  >
+                    4.0 GPA
+                  </button>
+                  <button
+                    type="button"
+                    id="gpa-scale-4-3"
+                    className={`segmented-tab ${state.gpaScale === '4.3' ? 'active' : ''}`}
+                    onClick={() => handleToggleGpaScale('4.3')}
+                  >
+                    4.3 GPA
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Overview Metric Callouts */}
-          {activeTab === 'overview' && (
-            <div className="metrics-strip">
-              <div className="metric-tile">
-                <div className="metric-label">
-                  <span>Open Assignments</span>
-                  <ClipboardList size={14} />
-                </div>
-                <div className="metric-value">{overviewStats.openAssignmentsCount}</div>
-                <div className="metric-sub">
-                  {overviewStats.dueWithin7Days} due within the next 7 days
-                </div>
-              </div>
-
-              <div className="metric-tile" id="kpi-weighted-avg">
-                <div className="metric-label">
-                  <span>Credit-Weighted Avg</span>
-                  <BookOpen size={14} />
-                </div>
-                <div className="metric-value">
-                  {overviewStats.termMetrics.creditWeightedAvgPercent !== null
-                    ? `${overviewStats.termMetrics.creditWeightedAvgPercent.toFixed(1)}%`
-                    : '—'}
-                </div>
-                <div className="metric-sub">
-                  {overviewStats.exact100Count}/{state.subjects.length} subjects at 100%
-                  weight · {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
-                </div>
-              </div>
-
-              <div className="metric-tile" id="kpi-term-cgpa">
-                <div className="metric-label">
-                  <span>Term GPA & cGPA ({state.gpaScale})</span>
-                  <Award size={14} />
-                </div>
-                <div className="metric-value">
-                  {overviewStats.termMetrics.termGpa !== null
-                    ? `${overviewStats.termMetrics.termGpa.toFixed(2)} (${overviewStats.termMetrics.termLetter})`
-                    : '—'}
-                </div>
-                <div className="metric-sub">
-                  cGPA:{' '}
-                  <strong>
-                    {overviewStats.cumulativeMetrics.cumulativeGpa !== null
-                      ? overviewStats.cumulativeMetrics.cumulativeGpa.toFixed(2)
-                      : '—'}
-                  </strong>{' '}
-                  across {pluralize(state.semesters.length, 'term')}
-                </div>
-              </div>
-
-              <div className="metric-tile">
-                <div className="metric-label">
-                  <span>Upcoming Tests & Exams</span>
-                  <GraduationCap size={14} />
-                </div>
-                <div className="metric-value">{overviewStats.upcomingExamsCount}</div>
-                <div className="metric-sub">
-                  {overviewStats.nextExam
-                    ? `Next: ${overviewStats.nextExam.title}`
-                    : 'No upcoming exams'}
-                </div>
-              </div>
-
-              <div className="metric-tile">
-                <div className="metric-label">
-                  <span>Internship Pipeline</span>
-                  <Briefcase size={14} />
-                </div>
-                <div className="metric-value">{state.internships.length}</div>
-                <div className="metric-sub">
-                  {overviewStats.activeInternships} active ·{' '}
-                  {overviewStats.interviewOrOffer} in interview/offer
-                </div>
-              </div>
+          {/* Mobile 2-Pill Section Switchers for Work (Assignments/Exams) & Schedule (Timetable/Calendar) */}
+          {isMobile && (activeTab === 'assignments' || activeTab === 'exams') && (
+            <div className="mobile-subtab-switcher" role="tablist" data-pdf-hide="true">
+              <button
+                type="button"
+                id="msub-assignments"
+                className={`mobile-subtab-btn ${activeTab === 'assignments' ? 'active' : ''}`}
+                onClick={() => setActiveTab('assignments')}
+              >
+                <ClipboardList size={14} />
+                <span>Assignments ({state.assignments.length})</span>
+              </button>
+              <button
+                type="button"
+                id="msub-exams"
+                className={`mobile-subtab-btn ${activeTab === 'exams' ? 'active' : ''}`}
+                onClick={() => setActiveTab('exams')}
+              >
+                <GraduationCap size={14} />
+                <span>Tests & Exams ({state.exams.length})</span>
+              </button>
             </div>
           )}
 
-          {/* Render sections according to active tab */}
-          {(activeTab === 'overview' || activeTab === 'subjects') && (
-            <SubjectsGallery
+          {isMobile && (activeTab === 'timetable' || activeTab === 'calendar') && (
+            <div className="mobile-subtab-switcher" role="tablist" data-pdf-hide="true">
+              <button
+                type="button"
+                id="msub-timetable"
+                className={`mobile-subtab-btn ${activeTab === 'timetable' ? 'active' : ''}`}
+                onClick={() => setActiveTab('timetable')}
+              >
+                <CalendarClock size={14} />
+                <span>Class Timetable</span>
+              </button>
+              <button
+                type="button"
+                id="msub-calendar"
+                className={`mobile-subtab-btn ${activeTab === 'calendar' ? 'active' : ''}`}
+                onClick={() => setActiveTab('calendar')}
+              >
+                <CalendarDays size={14} />
+                <span>Due Calendar</span>
+              </button>
+            </div>
+          )}
+
+          {/* Mobile Overview Digest vs Desktop Full All-in-One Overview */}
+          {isMobile && activeTab === 'overview' ? (
+            <MobileOverviewDigest
               subjects={state.subjects}
               timetable={state.timetable}
               assignments={state.assignments}
               exams={state.exams}
+              internships={state.internships}
               gpaScale={state.gpaScale}
-              onAddSubject={() => setSubjectModal({ open: true, editing: null })}
-              onEditSubject={(sub) => setSubjectModal({ open: true, editing: sub })}
-              onUpdateSubjectTarget={handleUpdateSubjectTarget}
-              onOpenWeightsManager={(subId) =>
+              creditWeightedAvgPercent={
+                overviewStats.termMetrics.creditWeightedAvgPercent
+              }
+              totalCredits={overviewStats.termMetrics.totalCredits}
+              termGpa={overviewStats.termMetrics.termGpa}
+              termLetter={overviewStats.termMetrics.termLetter}
+              cumulativeGpa={overviewStats.cumulativeMetrics.cumulativeGpa}
+              semestersCount={state.semesters.length}
+              openAssignmentsCount={overviewStats.openAssignmentsCount}
+              dueWithin7Days={overviewStats.dueWithin7Days}
+              upcomingExamsCount={overviewStats.upcomingExamsCount}
+              now={now}
+              onSelectTab={setActiveTab}
+              onOpenWeights={(subId) =>
                 setWeightsModal({ open: true, subjectId: subId })
               }
+              onAddSubject={() => setSubjectModal({ open: true, editing: null })}
             />
-          )}
+          ) : (
+            <>
+              {/* Desktop Overview Metric Callouts */}
+              {activeTab === 'overview' && (
+                <div className="metrics-strip">
+                  <div className="metric-tile">
+                    <div className="metric-label">
+                      <span>Open Assignments</span>
+                      <ClipboardList size={14} />
+                    </div>
+                    <div className="metric-value">
+                      {overviewStats.openAssignmentsCount}
+                    </div>
+                    <div className="metric-sub">
+                      {overviewStats.dueWithin7Days} due within the next 7 days
+                    </div>
+                  </div>
 
-          {(activeTab === 'overview' || activeTab === 'assignments') && (
-            <AssignmentsDatabase
-              assignments={state.assignments}
-              subjects={state.subjects}
-              now={now}
-              onAddAssignment={() => setAssignmentModal({ open: true, editing: null })}
-              onEditAssignment={(item) =>
-                setAssignmentModal({ open: true, editing: item })
-              }
-              onUpdateAssignment={handleUpdateAssignment}
-              onDeleteAssignment={handleDeleteAssignment}
-            />
-          )}
+                  <div className="metric-tile" id="kpi-weighted-avg">
+                    <div className="metric-label">
+                      <span>Credit-Weighted Avg</span>
+                      <BookOpen size={14} />
+                    </div>
+                    <div className="metric-value">
+                      {overviewStats.termMetrics.creditWeightedAvgPercent !== null
+                        ? `${overviewStats.termMetrics.creditWeightedAvgPercent.toFixed(1)}%`
+                        : '—'}
+                    </div>
+                    <div className="metric-sub">
+                      {overviewStats.exact100Count}/{state.subjects.length} subjects
+                      at 100% weight ·{' '}
+                      {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
+                    </div>
+                  </div>
 
-          {(activeTab === 'overview' || activeTab === 'exams') && (
-            <ExamsDatabase
-              exams={state.exams}
-              subjects={state.subjects}
-              now={now}
-              onAddExam={() => setExamModal({ open: true, editing: null })}
-              onEditExam={(ex) => setExamModal({ open: true, editing: ex })}
-              onUpdateExam={handleUpdateExam}
-              onDeleteExam={handleDeleteExam}
-            />
-          )}
+                  <div className="metric-tile" id="kpi-term-cgpa">
+                    <div className="metric-label">
+                      <span>Term GPA & cGPA ({state.gpaScale})</span>
+                      <Award size={14} />
+                    </div>
+                    <div className="metric-value">
+                      {overviewStats.termMetrics.termGpa !== null
+                        ? `${overviewStats.termMetrics.termGpa.toFixed(2)} (${overviewStats.termMetrics.termLetter})`
+                        : '—'}
+                    </div>
+                    <div className="metric-sub">
+                      cGPA:{' '}
+                      <strong>
+                        {overviewStats.cumulativeMetrics.cumulativeGpa !== null
+                          ? overviewStats.cumulativeMetrics.cumulativeGpa.toFixed(2)
+                          : '—'}
+                      </strong>{' '}
+                      across {pluralize(state.semesters.length, 'term')}
+                    </div>
+                  </div>
 
-          {(activeTab === 'overview' || activeTab === 'timetable') && (
-            <TimetableSection
-              slots={state.timetable}
-              subjects={state.subjects}
-              compact={activeTab === 'overview'}
-              onEditSlotSubject={handleEditSlotSubject}
-              onDeleteSlot={handleDeleteSlot}
-            />
-          )}
+                  <div className="metric-tile">
+                    <div className="metric-label">
+                      <span>Upcoming Tests & Exams</span>
+                      <GraduationCap size={14} />
+                    </div>
+                    <div className="metric-value">
+                      {overviewStats.upcomingExamsCount}
+                    </div>
+                    <div className="metric-sub">
+                      {overviewStats.nextExam
+                        ? `Next: ${overviewStats.nextExam.title}`
+                        : 'No upcoming exams'}
+                    </div>
+                  </div>
 
-          {(activeTab === 'overview' || activeTab === 'calendar') && (
-            <DueDateCalendar
-              assignments={state.assignments}
-              exams={state.exams}
-              activities={state.activities}
-              internships={state.internships}
-              subjects={state.subjects}
-              now={now}
-              onAddActivityOnDate={(iso) =>
-                setActivityModal({ open: true, editing: null, defaultDate: iso })
-              }
-              onEditActivity={(act) =>
-                setActivityModal({ open: true, editing: act })
-              }
-              onToggleActivityComplete={handleToggleActivity}
-              onDeleteActivity={handleDeleteActivity}
-              onExportIcs={handleExportIcs}
-            />
-          )}
+                  <div className="metric-tile">
+                    <div className="metric-label">
+                      <span>Internship Pipeline</span>
+                      <Briefcase size={14} />
+                    </div>
+                    <div className="metric-value">{state.internships.length}</div>
+                    <div className="metric-sub">
+                      {overviewStats.activeInternships} active ·{' '}
+                      {overviewStats.interviewOrOffer} in interview/offer
+                    </div>
+                  </div>
+                </div>
+              )}
 
-          {(activeTab === 'overview' || activeTab === 'internships') && (
-            <InternshipsTracker
-              internships={state.internships}
-              onAddInternship={(stage) =>
-                setInternshipModal({ open: true, editing: null, defaultStage: stage })
-              }
-              onEditInternship={(item) =>
-                setInternshipModal({ open: true, editing: item })
-              }
-              onUpdateStage={handleUpdateInternshipStage}
-              onDeleteInternship={handleDeleteInternship}
-            />
+              {/* Render sections according to active tab */}
+              {(activeTab === 'overview' || activeTab === 'subjects') && (
+                <SubjectsGallery
+                  subjects={state.subjects}
+                  timetable={state.timetable}
+                  assignments={state.assignments}
+                  exams={state.exams}
+                  gpaScale={state.gpaScale}
+                  onAddSubject={() => setSubjectModal({ open: true, editing: null })}
+                  onEditSubject={(sub) =>
+                    setSubjectModal({ open: true, editing: sub })
+                  }
+                  onUpdateSubjectTarget={handleUpdateSubjectTarget}
+                  onOpenWeightsManager={(subId) =>
+                    setWeightsModal({ open: true, subjectId: subId })
+                  }
+                />
+              )}
+
+              {(activeTab === 'overview' || activeTab === 'assignments') && (
+                <AssignmentsDatabase
+                  assignments={state.assignments}
+                  subjects={state.subjects}
+                  now={now}
+                  onAddAssignment={() =>
+                    setAssignmentModal({ open: true, editing: null })
+                  }
+                  onEditAssignment={(item) =>
+                    setAssignmentModal({ open: true, editing: item })
+                  }
+                  onUpdateAssignment={handleUpdateAssignment}
+                  onDeleteAssignment={handleDeleteAssignment}
+                />
+              )}
+
+              {(activeTab === 'overview' || activeTab === 'exams') && (
+                <ExamsDatabase
+                  exams={state.exams}
+                  subjects={state.subjects}
+                  now={now}
+                  onAddExam={() => setExamModal({ open: true, editing: null })}
+                  onEditExam={(ex) => setExamModal({ open: true, editing: ex })}
+                  onUpdateExam={handleUpdateExam}
+                  onDeleteExam={handleDeleteExam}
+                />
+              )}
+
+              {(activeTab === 'overview' || activeTab === 'timetable') && (
+                <TimetableSection
+                  slots={state.timetable}
+                  subjects={state.subjects}
+                  compact={activeTab === 'overview'}
+                  onEditSlotSubject={handleEditSlotSubject}
+                  onDeleteSlot={handleDeleteSlot}
+                />
+              )}
+
+              {(activeTab === 'overview' || activeTab === 'calendar') && (
+                <DueDateCalendar
+                  assignments={state.assignments}
+                  exams={state.exams}
+                  activities={state.activities}
+                  internships={state.internships}
+                  subjects={state.subjects}
+                  now={now}
+                  onAddActivityOnDate={(iso) =>
+                    setActivityModal({ open: true, editing: null, defaultDate: iso })
+                  }
+                  onEditActivity={(act) =>
+                    setActivityModal({ open: true, editing: act })
+                  }
+                  onToggleActivityComplete={handleToggleActivity}
+                  onDeleteActivity={handleDeleteActivity}
+                  onExportIcs={handleExportIcs}
+                />
+              )}
+
+              {(activeTab === 'overview' || activeTab === 'internships') && (
+                <InternshipsTracker
+                  internships={state.internships}
+                  onAddInternship={(stage) =>
+                    setInternshipModal({
+                      open: true,
+                      editing: null,
+                      defaultStage: stage,
+                    })
+                  }
+                  onEditInternship={(item) =>
+                    setInternshipModal({ open: true, editing: item })
+                  }
+                  onUpdateStage={handleUpdateInternshipStage}
+                  onDeleteInternship={handleDeleteInternship}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
+
+      {/* Fixed Mobile Bottom Navigation Bar & Quick Actions Sheet */}
+      {isMobile && (
+        <>
+          <MobileBottomNav
+            activeTab={activeTab}
+            openTasksCount={overviewStats.openAssignmentsCount}
+            upcomingExamsCount={overviewStats.upcomingExamsCount}
+            onSelectTab={setActiveTab}
+          />
+          <MobileQuickActionsSheet
+            open={mobileQuickSheetOpen}
+            isExportingPdf={isExportingPdf}
+            onClose={() => setMobileQuickSheetOpen(false)}
+            onAddSubject={() => setSubjectModal({ open: true, editing: null })}
+            onAddAssignment={() =>
+              setAssignmentModal({ open: true, editing: null })
+            }
+            onAddExam={() => setExamModal({ open: true, editing: null })}
+            onAddActivity={() => setActivityModal({ open: true, editing: null })}
+            onAddInternship={() =>
+              setInternshipModal({ open: true, editing: null, defaultStage: 'Saved' })
+            }
+            onOpenWeights={() => setWeightsModal({ open: true })}
+            onExportIcs={handleExportIcs}
+            onExportPdf={handleExportPdf}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </>
+      )}
 
       {/* Modals */}
       {subjectModal.open && (

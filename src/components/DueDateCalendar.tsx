@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   CalendarDays,
   CalendarPlus,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
-  CheckSquare,
   Pencil,
   Plus,
   Trash2,
@@ -17,6 +17,7 @@ import type {
   Subject,
 } from '../types';
 import { formatShortDate, prefixWithSubjectCode } from '../utils/academicMath';
+import { useIsMobile } from '../utils/useIsMobile';
 
 interface DueDateCalendarProps {
   assignments: AssignmentItem[];
@@ -44,6 +45,7 @@ interface CalendarEntry {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function formatISO(year: number, monthZero: number, day: number): string {
   return `${year}-${String(monthZero + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -62,6 +64,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
   onDeleteActivity,
   onExportIcs,
 }) => {
+  const isMobile = useIsMobile();
   const todayISO = formatISO(now.getFullYear(), now.getMonth(), now.getDate());
 
   const [cursorYear, setCursorYear] = useState(() => now.getFullYear());
@@ -121,7 +124,9 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: `${intr.company} — ${intr.role}`,
         kind: 'internship',
         badgeClass: 'tag-slate',
-        meta: `Application Deadline · Stage: ${intr.stage === 'OA' ? 'Online Assessment (OA)' : intr.stage}`,
+        meta: `Application Deadline · Stage: ${
+          intr.stage === 'OA' ? 'Online Assessment (OA)' : intr.stage
+        }`,
         done: intr.stage === 'Offer',
       });
     }
@@ -215,9 +220,11 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         <div className="section-title-group">
           <CalendarDays size={18} />
           <h2 className="section-title">Deadlines & Activities Calendar</h2>
-          <span className="section-subtitle">
-            Assignment due dates, exams, activities & application deadlines
-          </span>
+          {!isMobile && (
+            <span className="section-subtitle">
+              Assignment due dates, exams, activities & application deadlines
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -227,7 +234,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
             id="btn-export-ics-calendar"
             onClick={onExportIcs}
           >
-            <CalendarPlus size={13} /> Export .ics Calendar
+            <CalendarPlus size={13} /> {isMobile ? '.ics' : 'Export .ics Calendar'}
           </button>
           <button
             type="button"
@@ -267,23 +274,23 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.5 }}>
-            <span className="badge urgency-High">Assignment Due</span>
-            <span className="badge tag-amber">Test / Exam</span>
-            <span className="badge tag-teal">Activity / Event</span>
-            <span className="badge tag-slate">Internship Deadline</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+            <span className="badge urgency-High">Task</span>
+            <span className="badge tag-amber">Exam</span>
+            <span className="badge tag-teal">Activity</span>
+            <span className="badge tag-slate">Career</span>
           </div>
         </div>
 
         <div className="calendar-weekdays">
-          {WEEKDAYS.map((w) => (
-            <div key={w} className="calendar-weekday">
+          {(isMobile ? SHORT_WEEKDAYS : WEEKDAYS).map((w, idx) => (
+            <div key={`${w}-${idx}`} className="calendar-weekday">
               {w}
             </div>
           ))}
         </div>
 
-        <div className="calendar-days-grid">
+        <div className={`calendar-days-grid ${isMobile ? 'calendar-mobile-dots' : ''}`}>
           {calendarCells.map((cell) => {
             const dayItems = entriesByDate.get(cell.iso) || [];
             const isToday = cell.iso === todayISO;
@@ -297,31 +304,61 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                 }`}
                 onClick={() => setSelectedISO(cell.iso)}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className={`calendar-day-num ${isToday ? 'is-today' : ''}`}>
-                    {cell.dayNum}
-                  </span>
-                  {dayItems.length > 0 && (
-                    <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                      {dayItems.length}
+                {isMobile ? (
+                  <>
+                    <span className={`calendar-day-num ${isToday ? 'is-today' : ''}`}>
+                      {cell.dayNum}
                     </span>
-                  )}
-                </div>
+                    <div className="calendar-dots-row" aria-hidden="true">
+                      {dayItems.slice(0, 4).map((ev) => (
+                        <span
+                          key={ev.id}
+                          className={`calendar-event-dot dot-${ev.kind}`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span className={`calendar-day-num ${isToday ? 'is-today' : ''}`}>
+                        {cell.dayNum}
+                      </span>
+                      {dayItems.length > 0 && (
+                        <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          {dayItems.length}
+                        </span>
+                      )}
+                    </div>
 
-                {dayItems.slice(0, 3).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`cal-pill ${ev.badgeClass}`}
-                    style={{ textDecoration: ev.done ? 'line-through' : 'none' }}
-                    title={`${ev.title} — ${ev.meta}`}
-                  >
-                    {ev.title}
-                  </div>
-                ))}
-                {dayItems.length > 3 && (
-                  <span style={{ fontSize: 10.5, color: 'var(--text-muted)', paddingLeft: 4 }}>
-                    +{dayItems.length - 3} more
-                  </span>
+                    {dayItems.slice(0, 3).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className={`cal-pill ${ev.badgeClass}`}
+                        style={{ textDecoration: ev.done ? 'line-through' : 'none' }}
+                        title={`${ev.title} — ${ev.meta}`}
+                      >
+                        {ev.title}
+                      </div>
+                    ))}
+                    {dayItems.length > 3 && (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          color: 'var(--text-muted)',
+                          paddingLeft: 4,
+                        }}
+                      >
+                        +{dayItems.length - 3} more
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
             );
@@ -352,7 +389,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
               className="btn btn-sm"
               onClick={() => onAddActivityOnDate(selectedISO)}
             >
-              <Plus size={12} /> Add Activity on {formatShortDate(selectedISO)}
+              <Plus size={12} /> Add Activity
             </button>
           </div>
 
@@ -371,29 +408,40 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                     justifyContent: 'space-between',
                     gap: 10,
                     background: 'var(--bg-surface)',
-                    padding: '8px 12px',
+                    padding: '9px 12px',
                     borderRadius: 6,
                     border: '1px solid var(--border-subtle)',
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      minWidth: 0,
+                      flex: 1,
+                    }}
+                  >
                     <span className={`badge ${ev.badgeClass}`}>{ev.kind}</span>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div
                         style={{
                           fontWeight: 500,
                           textDecoration: ev.done ? 'line-through' : 'none',
+                          overflowWrap: 'anywhere',
                         }}
                       >
                         {ev.title}
                       </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{ev.meta}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {ev.meta}
+                      </div>
                     </div>
                   </div>
 
                   {ev.kind === 'activity' && ev.rawActivity && (
-                    <div style={{ display: 'flex', gap: 4 }}>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"

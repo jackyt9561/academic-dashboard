@@ -306,7 +306,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="sidebar-add-subject"
-              onClick={onAddSubject}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onAddSubject();
+              }}
             >
               <span className="nav-item-left">
                 <Plus size={14} />
@@ -317,7 +322,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="sidebar-add-assignment"
-              onClick={onAddAssignment}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onAddAssignment();
+              }}
             >
               <span className="nav-item-left">
                 <Plus size={14} />
@@ -328,7 +338,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="sidebar-add-exam"
-              onClick={onAddExam}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onAddExam();
+              }}
             >
               <span className="nav-item-left">
                 <Plus size={14} />
@@ -339,7 +354,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="sidebar-add-activity"
-              onClick={onAddActivity}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onAddActivity();
+              }}
             >
               <span className="nav-item-left">
                 <Plus size={14} />
@@ -350,7 +370,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="sidebar-edit-weights"
-              onClick={onOpenWeightsManager}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onOpenWeightsManager();
+              }}
             >
               <span className="nav-item-left">
                 <SlidersHorizontal size={14} />

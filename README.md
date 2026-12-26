@@ -5,6 +5,7 @@ A Notion-inspired, static client-side academic study and internship management d
 ## Features
 
 - **All-in-One Overview & Collapsible Sidebar**: View everything together on a unified overview or focus on individual tabs, with a `#B5C99A` book badge and a pill-shaped sidebar edge toggle (click or drag left/right to hide and expand).
+- **Dedicated Mobile Phone View (`<= 768px`)**: Uncluttered single-row mobile top bar, 5-tab thumb-friendly bottom navigation dock, calm Mobile Overview digest, slide-up Quick Add & Tools sheet, spacious card layouts for tasks/exams/internships, Day Cards timetable, and dot-indicator calendar without losing any desktop capability.
 - **Multi-Semester Switcher & Cumulative GPA (cGPA)**:
   - Manage multiple terms (e.g., `Fall 2026`, `Spring 2027`) from the sidebar or header switcher.
   - Toggle between **4.0** and **4.3** GPA scales with standard letter-grade cutoffs, displaying **Credit-Weighted Average (%)**, **Term GPA**, and **Cumulative GPA (cGPA)** across semesters.

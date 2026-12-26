@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ClipboardList, Plus, Trash2, Users, User, Pencil } from 'lucide-react';
+import {
+  ClipboardList,
+  Filter,
+  Pencil,
+  Plus,
+  Trash2,
+  User,
+  Users,
+} from 'lucide-react';
 import type {
   AssignmentItem,
   AssignmentStatus,
@@ -7,6 +15,7 @@ import type {
   UrgencyLevel,
 } from '../types';
 import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
+import { useIsMobile } from '../utils/useIsMobile';
 
 interface AssignmentsDatabaseProps {
   assignments: AssignmentItem[];
@@ -36,10 +45,17 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
   onUpdateAssignment,
   onDeleteAssignment,
 }) => {
+  const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [urgencyFilter, setUrgencyFilter] = useState('ALL');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const activeFilterCount =
+    (subjectFilter !== 'ALL' ? 1 : 0) +
+    (statusFilter !== 'ALL' ? 1 : 0) +
+    (urgencyFilter !== 'ALL' ? 1 : 0);
 
   const filtered = useMemo(() => {
     return [...assignments]
@@ -50,7 +66,8 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
         if (search.trim()) {
           const q = search.toLowerCase();
           const sub = subjects.find((s) => s.id === a.subjectId);
-          const hay = `${a.title} ${a.workType} ${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
+          const hay =
+            `${a.title} ${a.workType} ${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -83,159 +100,158 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
         </button>
       </div>
 
-      <div className="db-container">
-        <div className="db-toolbar">
-          <div className="db-filters">
+      {isMobile ? (
+        <div className="mobile-section-body">
+          <div className="mobile-filter-bar">
             <input
               type="search"
               id="assignments-search-input"
               className="input-control"
-              placeholder="Filter assignments or course..."
+              style={{ flex: 1 }}
+              placeholder="Search tasks or course..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ minWidth: 185 }}
             />
-
-            <select
-              id="assignments-subject-filter"
-              className="select-control"
-              value={subjectFilter}
-              onChange={(e) => setSubjectFilter(e.target.value)}
+            <button
+              type="button"
+              id="btn-toggle-assignment-filters"
+              className={`btn btn-sm ${activeFilterCount > 0 ? 'btn-primary' : ''}`}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
             >
-              <option value="ALL">All Subjects</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.code}
-                </option>
-              ))}
-            </select>
-
-            <select
-              id="assignments-urgency-filter"
-              className="select-control"
-              value={urgencyFilter}
-              onChange={(e) => setUrgencyFilter(e.target.value)}
-            >
-              <option value="ALL">All Urgencies</option>
-              {URGENCY_OPTIONS.map((u) => (
-                <option key={u} value={u}>
-                  Urgency: {u}
-                </option>
-              ))}
-            </select>
-
-            <select
-              id="assignments-status-filter"
-              className="select-control"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="ALL">All Statuses</option>
-              {STATUS_OPTIONS.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+              <Filter size={13} />
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </button>
           </div>
 
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Click Weight or Score / Max directly in the table to edit inline.
-          </span>
-        </div>
+          {mobileFiltersOpen && (
+            <div className="mobile-filter-drawer">
+              <select
+                id="assignments-subject-filter"
+                className="select-control"
+                value={subjectFilter}
+                onChange={(e) => setSubjectFilter(e.target.value)}
+              >
+                <option value="ALL">All Subjects</option>
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} — {s.name}
+                  </option>
+                ))}
+              </select>
 
-        <div className="table-scroll">
-          <table className="notion-table notion-table-compact">
-            <thead>
-              <tr>
-                <th>Assignment / Project</th>
-                <th>Type</th>
-                <th>Subject</th>
-                <th>Post Date</th>
-                <th>Due Date</th>
-                <th>Time Remaining</th>
-                <th>Urgency</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Weight</th>
-                <th style={{ textAlign: 'right' }}>Score</th>
-                <th style={{ width: 58 }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="empty-state">
-                    No matching assignments or projects found.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((item) => {
-                  const sub = subjects.find((s) => s.id === item.subjectId);
-                  const countdown = computeTimeRemaining(
-                    item.pushDate,
-                    item.dueTime,
-                    item.status === 'Submitted',
-                    now,
-                  );
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <select
+                  id="assignments-urgency-filter"
+                  className="select-control"
+                  value={urgencyFilter}
+                  onChange={(e) => setUrgencyFilter(e.target.value)}
+                >
+                  <option value="ALL">All Urgencies</option>
+                  {URGENCY_OPTIONS.map((u) => (
+                    <option key={u} value={u}>
+                      Urgency: {u}
+                    </option>
+                  ))}
+                </select>
 
-                  const countdownClass =
-                    countdown.tone === 'overdue' || countdown.tone === 'urgent'
-                      ? 'urgency-High'
-                      : countdown.tone === 'soon'
-                        ? 'urgency-Medium'
-                        : countdown.tone === 'done'
-                          ? 'status-Submitted'
-                          : 'status-Not-Started';
+                <select
+                  id="assignments-status-filter"
+                  className="select-control"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="ALL">All Statuses</option>
+                  {STATUS_OPTIONS.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
-                  return (
-                    <tr key={item.id}>
-                      <td className="cell-wrap-title">{item.title}</td>
-                      <td>
-                        <span className="badge status-Not-Started">
-                          {item.workType === 'Group' ? <Users size={11} /> : <User size={11} />}
-                          {item.workType}
-                        </span>
-                      </td>
-                      <td>
+          {filtered.length === 0 ? (
+            <div className="db-container empty-state">
+              No matching assignments or projects found.
+            </div>
+          ) : (
+            <div className="mobile-cards-list">
+              {filtered.map((item) => {
+                const sub = subjects.find((s) => s.id === item.subjectId);
+                const countdown = computeTimeRemaining(
+                  item.pushDate,
+                  item.dueTime,
+                  item.status === 'Submitted',
+                  now,
+                );
+                const countdownClass =
+                  countdown.tone === 'overdue' || countdown.tone === 'urgent'
+                    ? 'urgency-High'
+                    : countdown.tone === 'soon'
+                      ? 'urgency-Medium'
+                      : countdown.tone === 'done'
+                        ? 'status-Submitted'
+                        : 'status-Not-Started';
+
+                return (
+                  <article key={item.id} className="mobile-record-card">
+                    <div className="mobile-record-top">
+                      <div className="mobile-record-badges">
                         {sub ? (
-                          <span className={`badge badge-mono tag-${sub.colorTag}`}>{sub.code}</span>
+                          <span className={`badge badge-mono tag-${sub.colorTag}`}>
+                            {sub.code}
+                          </span>
                         ) : (
                           <span className="badge status-Not-Started">Unassigned</span>
                         )}
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
-                        {formatShortDate(item.postDate)}
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
-                        {formatShortDate(item.pushDate)}
-                      </td>
-                      <td>
+                        <span className="badge status-Not-Started">
+                          {item.workType === 'Group' ? (
+                            <Users size={11} />
+                          ) : (
+                            <User size={11} />
+                          )}
+                          {item.workType}
+                        </span>
                         <span className={`badge badge-mono ${countdownClass}`}>
                           {countdown.label}
                         </span>
-                      </td>
-                      <td>
-                        <select
-                          aria-label={`Urgency for ${item.title}`}
-                          className={`inline-select urgency-${item.urgency}`}
-                          value={item.urgency}
-                          onChange={(e) =>
-                            onUpdateAssignment(item.id, {
-                              urgency: e.target.value as UrgencyLevel,
-                            })
-                          }
+                      </div>
+
+                      <div className="row-actions-compact">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm icon-only-btn"
+                          aria-label={`Edit ${item.title}`}
+                          onClick={() => onEditAssignment(item)}
                         >
-                          {URGENCY_OPTIONS.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm icon-only-btn"
+                          aria-label={`Delete ${item.title}`}
+                          onClick={() => onDeleteAssignment(item.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mobile-record-title">{item.title}</div>
+
+                    <div className="mobile-record-sub">
+                      <span>Due {formatShortDate(item.pushDate)}</span>
+                      <span>·</span>
+                      <span>Posted {formatShortDate(item.postDate)}</span>
+                    </div>
+
+                    <div className="mobile-record-controls">
+                      <label className="mobile-control-field">
+                        <span>Status</span>
                         <select
                           aria-label={`Status for ${item.title}`}
-                          className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
+                          className={`select-control status-${item.status.replace(/\s+/g, '-')}`}
                           value={item.status}
                           onChange={(e) =>
                             onUpdateAssignment(item.id, {
@@ -249,83 +265,357 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={0.5}
-                          aria-label={`Score weight for ${item.title}`}
-                          className="inline-number-input inline-num-compact"
-                          value={item.scoreWeight}
+                      </label>
+
+                      <label className="mobile-control-field">
+                        <span>Urgency</span>
+                        <select
+                          aria-label={`Urgency for ${item.title}`}
+                          className={`select-control urgency-${item.urgency}`}
+                          value={item.urgency}
                           onChange={(e) =>
                             onUpdateAssignment(item.id, {
-                              scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                              urgency: e.target.value as UrgencyLevel,
                             })
                           }
-                        />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
-                      </td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.5}
-                          placeholder="—"
-                          aria-label={`Earned score for ${item.title}`}
-                          className="inline-number-input inline-num-compact"
-                          value={item.earnedScore ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            onUpdateAssignment(item.id, {
-                              earnedScore: val === '' ? null : Math.max(0, Number(val)),
-                            });
-                          }}
-                        />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>/</span>
-                        <input
-                          type="number"
-                          min={1}
-                          step={1}
-                          aria-label={`Max score for ${item.title}`}
-                          className="inline-number-input inline-num-max"
-                          value={item.maxScore}
-                          onChange={(e) =>
-                            onUpdateAssignment(item.id, {
-                              maxScore: Math.max(1, Number(e.target.value) || 100),
-                            })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <div className="row-actions-compact">
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm icon-only-btn"
-                            aria-label={`Edit ${item.title}`}
-                            onClick={() => onEditAssignment(item)}
-                          >
-                            <Pencil size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm icon-only-btn"
-                            aria-label={`Delete ${item.title}`}
-                            onClick={() => onDeleteAssignment(item.id)}
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                        >
+                          {URGENCY_OPTIONS.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="mobile-grade-strip">
+                      <div className="mobile-grade-item">
+                        <span>Weight</span>
+                        <div className="mobile-grade-inputs">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            aria-label={`Score weight for ${item.title}`}
+                            className="inline-number-input"
+                            style={{ width: 54 }}
+                            value={item.scoreWeight}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                          />
+                          <span>%</span>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                      </div>
+
+                      <div className="mobile-grade-item">
+                        <span>Score</span>
+                        <div className="mobile-grade-inputs">
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.5}
+                            placeholder="—"
+                            aria-label={`Earned score for ${item.title}`}
+                            className="inline-number-input"
+                            style={{ width: 54 }}
+                            value={item.earnedScore ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onUpdateAssignment(item.id, {
+                                earnedScore:
+                                  val === '' ? null : Math.max(0, Number(val)),
+                              });
+                            }}
+                          />
+                          <span>/</span>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            aria-label={`Max score for ${item.title}`}
+                            className="inline-number-input"
+                            style={{ width: 52 }}
+                            value={item.maxScore}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                maxScore: Math.max(1, Number(e.target.value) || 100),
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="db-container">
+          <div className="db-toolbar">
+            <div className="db-filters">
+              <input
+                type="search"
+                id="assignments-search-input"
+                className="input-control"
+                placeholder="Filter assignments or course..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ minWidth: 185 }}
+              />
+
+              <select
+                id="assignments-subject-filter"
+                className="select-control"
+                value={subjectFilter}
+                onChange={(e) => setSubjectFilter(e.target.value)}
+              >
+                <option value="ALL">All Subjects</option>
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="assignments-urgency-filter"
+                className="select-control"
+                value={urgencyFilter}
+                onChange={(e) => setUrgencyFilter(e.target.value)}
+              >
+                <option value="ALL">All Urgencies</option>
+                {URGENCY_OPTIONS.map((u) => (
+                  <option key={u} value={u}>
+                    Urgency: {u}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="assignments-status-filter"
+                className="select-control"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="ALL">All Statuses</option>
+                {STATUS_OPTIONS.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Click Weight or Score / Max directly in the table to edit inline.
+            </span>
+          </div>
+
+          <div className="table-scroll">
+            <table className="notion-table notion-table-compact">
+              <thead>
+                <tr>
+                  <th>Assignment / Project</th>
+                  <th>Type</th>
+                  <th>Subject</th>
+                  <th>Post Date</th>
+                  <th>Due Date</th>
+                  <th>Time Remaining</th>
+                  <th>Urgency</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Weight</th>
+                  <th style={{ textAlign: 'right' }}>Score</th>
+                  <th style={{ width: 58 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="empty-state">
+                      No matching assignments or projects found.
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((item) => {
+                    const sub = subjects.find((s) => s.id === item.subjectId);
+                    const countdown = computeTimeRemaining(
+                      item.pushDate,
+                      item.dueTime,
+                      item.status === 'Submitted',
+                      now,
+                    );
+
+                    const countdownClass =
+                      countdown.tone === 'overdue' || countdown.tone === 'urgent'
+                        ? 'urgency-High'
+                        : countdown.tone === 'soon'
+                          ? 'urgency-Medium'
+                          : countdown.tone === 'done'
+                            ? 'status-Submitted'
+                            : 'status-Not-Started';
+
+                    return (
+                      <tr key={item.id}>
+                        <td className="cell-wrap-title">{item.title}</td>
+                        <td>
+                          <span className="badge status-Not-Started">
+                            {item.workType === 'Group' ? (
+                              <Users size={11} />
+                            ) : (
+                              <User size={11} />
+                            )}
+                            {item.workType}
+                          </span>
+                        </td>
+                        <td>
+                          {sub ? (
+                            <span className={`badge badge-mono tag-${sub.colorTag}`}>
+                              {sub.code}
+                            </span>
+                          ) : (
+                            <span className="badge status-Not-Started">Unassigned</span>
+                          )}
+                        </td>
+                        <td
+                          style={{
+                            whiteSpace: 'nowrap',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          {formatShortDate(item.postDate)}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
+                          {formatShortDate(item.pushDate)}
+                        </td>
+                        <td>
+                          <span className={`badge badge-mono ${countdownClass}`}>
+                            {countdown.label}
+                          </span>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Urgency for ${item.title}`}
+                            className={`inline-select urgency-${item.urgency}`}
+                            value={item.urgency}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                urgency: e.target.value as UrgencyLevel,
+                              })
+                            }
+                          >
+                            {URGENCY_OPTIONS.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Status for ${item.title}`}
+                            className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
+                            value={item.status}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                status: e.target.value as AssignmentStatus,
+                              })
+                            }
+                          >
+                            {STATUS_OPTIONS.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            aria-label={`Score weight for ${item.title}`}
+                            className="inline-number-input inline-num-compact"
+                            value={item.scoreWeight}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                          />
+                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                            %
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.5}
+                            placeholder="—"
+                            aria-label={`Earned score for ${item.title}`}
+                            className="inline-number-input inline-num-compact"
+                            value={item.earnedScore ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onUpdateAssignment(item.id, {
+                                earnedScore:
+                                  val === '' ? null : Math.max(0, Number(val)),
+                              });
+                            }}
+                          />
+                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                            /
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            aria-label={`Max score for ${item.title}`}
+                            className="inline-number-input inline-num-max"
+                            value={item.maxScore}
+                            onChange={(e) =>
+                              onUpdateAssignment(item.id, {
+                                maxScore: Math.max(1, Number(e.target.value) || 100),
+                              })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <div className="row-actions-compact">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm icon-only-btn"
+                              aria-label={`Edit ${item.title}`}
+                              onClick={() => onEditAssignment(item)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm icon-only-btn"
+                              aria-label={`Delete ${item.title}`}
+                              onClick={() => onDeleteAssignment(item.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

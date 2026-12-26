@@ -1,7 +1,16 @@
 import React, { useState } from 'react';
-import { CalendarClock, List, LayoutGrid, MapPin, Pencil, Trash2 } from 'lucide-react';
+import {
+  CalendarClock,
+  Clock,
+  LayoutGrid,
+  List,
+  MapPin,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import type { DayOfWeek, Subject, TimetableSlot } from '../types';
 import { layoutDaySlotsIntoColumns, pluralize } from '../utils/academicMath';
+import { useIsMobile } from '../utils/useIsMobile';
 
 interface TimetableSectionProps {
   slots: TimetableSlot[];
@@ -28,7 +37,11 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
   onEditSlotSubject,
   onDeleteSlot,
 }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const isMobile = useIsMobile();
+  const [desktopViewMode, setDesktopViewMode] = useState<'grid' | 'list'>('grid');
+  const [mobileViewMode, setMobileViewMode] = useState<'days' | 'grid'>('days');
+  const [selectedDay, setSelectedDay] = useState<'ALL' | DayOfWeek>('ALL');
+
   const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
 
   const getSlotTagClass = (slot: TimetableSlot) => {
@@ -37,6 +50,15 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
       subjects.find((s) => s.code.toLowerCase() === slot.courseCode.toLowerCase());
     return `tag-${matched?.colorTag || 'sage'}`;
   };
+
+  const showGrid = isMobile ? mobileViewMode === 'grid' : desktopViewMode === 'grid';
+
+  const sortedMobileSlots = [...slots]
+    .filter((s) => selectedDay === 'ALL' || s.day === selectedDay)
+    .sort((a, b) => {
+      const dDiff = ALL_DAYS.indexOf(a.day) - ALL_DAYS.indexOf(b.day);
+      return dDiff !== 0 ? dDiff : a.startTime.localeCompare(b.startTime);
+    });
 
   return (
     <section className="section-block" id="timetable-section">
@@ -50,32 +72,156 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div className="segmented-tabs" role="tablist" aria-label="Timetable view mode">
-            <button
-              type="button"
-              id="tt-view-grid"
-              className={`segmented-tab ${viewMode === 'grid' ? 'active' : ''}`}
-              onClick={() => setViewMode('grid')}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <LayoutGrid size={12} /> Grid
-              </span>
-            </button>
-            <button
-              type="button"
-              id="tt-view-list"
-              className={`segmented-tab ${viewMode === 'list' ? 'active' : ''}`}
-              onClick={() => setViewMode('list')}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <List size={12} /> List
-              </span>
-            </button>
-          </div>
+          {isMobile ? (
+            <div className="segmented-tabs" role="tablist" aria-label="Mobile timetable view">
+              <button
+                type="button"
+                id="tt-mobile-days"
+                className={`segmented-tab ${mobileViewMode === 'days' ? 'active' : ''}`}
+                onClick={() => setMobileViewMode('days')}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <List size={12} /> Day Cards
+                </span>
+              </button>
+              <button
+                type="button"
+                id="tt-view-grid"
+                className={`segmented-tab ${mobileViewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setMobileViewMode('grid')}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <LayoutGrid size={12} /> Full Grid
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="segmented-tabs" role="tablist" aria-label="Timetable view mode">
+              <button
+                type="button"
+                id="tt-view-grid"
+                className={`segmented-tab ${desktopViewMode === 'grid' ? 'active' : ''}`}
+                onClick={() => setDesktopViewMode('grid')}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <LayoutGrid size={12} /> Grid
+                </span>
+              </button>
+              <button
+                type="button"
+                id="tt-view-list"
+                className={`segmented-tab ${desktopViewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setDesktopViewMode('list')}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <List size={12} /> List
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {viewMode === 'grid' ? (
+      {isMobile && mobileViewMode === 'days' ? (
+        <div className="mobile-section-body">
+          <div className="mobile-pill-scroll" role="tablist" aria-label="Filter by day">
+            <button
+              type="button"
+              className={`mobile-filter-chip ${selectedDay === 'ALL' ? 'active' : ''}`}
+              onClick={() => setSelectedDay('ALL')}
+            >
+              All ({slots.length})
+            </button>
+            {ALL_DAYS.map((day) => {
+              const count = slots.filter((s) => s.day === day).length;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  className={`mobile-filter-chip ${selectedDay === day ? 'active' : ''}`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  {day}
+                  {count > 0 ? ` (${count})` : ''}
+                </button>
+              );
+            })}
+          </div>
+
+          {sortedMobileSlots.length === 0 ? (
+            <div className="db-container empty-state">
+              {slots.length === 0
+                ? 'No class sessions scheduled yet. Add or edit a subject to set weekly class times and venues.'
+                : `No classes scheduled on ${selectedDay}.`}
+            </div>
+          ) : (
+            <div className="mobile-cards-list">
+              {sortedMobileSlots.map((slot) => {
+                const venue = (slot.room || 'TBA').trim();
+                return (
+                  <article key={slot.id} className="mobile-record-card">
+                    <div className="mobile-record-top">
+                      <div className="mobile-record-badges">
+                        <span className={`badge badge-mono ${getSlotTagClass(slot)}`}>
+                          {slot.day} · {slot.courseCode}
+                        </span>
+                        <span className="badge status-Not-Started">
+                          {slot.sessionType}
+                        </span>
+                      </div>
+
+                      <div className="row-actions-compact">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm icon-only-btn"
+                          aria-label={`Edit ${slot.courseCode} schedule`}
+                          onClick={() => onEditSlotSubject(slot)}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm icon-only-btn"
+                          aria-label={`Delete ${slot.courseCode} session`}
+                          onClick={() => onDeleteSlot(slot.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mobile-record-title">{slot.courseTitle}</div>
+
+                    <div className="mobile-record-sub">
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontFamily: 'var(--font-mono)',
+                          fontWeight: 500,
+                        }}
+                      >
+                        <Clock size={12} /> {slot.startTime} – {slot.endTime}
+                      </span>
+                      <span>·</span>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <MapPin size={12} /> {venue}
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : showGrid ? (
         <div className="timetable-wrapper">
           <div
             className="timetable-grid"
@@ -144,7 +290,13 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                         onClick={() => onEditSlotSubject(slot)}
                         title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, Venue: ${venue}). Click to edit subject & schedule.`}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 3 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 3,
+                          }}
+                        >
                           <span className="tt-slot-code">{slot.courseCode}</span>
                           {totalCols === 1 && (
                             <span style={{ fontSize: 9.5, opacity: 0.82 }}>
@@ -168,7 +320,13 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                           }}
                         >
                           <MapPin size={9} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             {venue}
                           </span>
                         </div>
@@ -198,21 +356,30 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                 {slots.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="empty-state">
-                      No class sessions scheduled yet. Use &ldquo;Add Subject&rdquo; (or edit any subject) to add weekly class times and venues.
+                      No class sessions scheduled yet. Use &ldquo;Add Subject&rdquo; (or
+                      edit any subject) to add weekly class times and venues.
                     </td>
                   </tr>
                 ) : (
                   [...slots]
                     .sort((a, b) => {
-                      const dDiff = ALL_DAYS.indexOf(a.day) - ALL_DAYS.indexOf(b.day);
-                      return dDiff !== 0 ? dDiff : a.startTime.localeCompare(b.startTime);
+                      const dDiff =
+                        ALL_DAYS.indexOf(a.day) - ALL_DAYS.indexOf(b.day);
+                      return dDiff !== 0
+                        ? dDiff
+                        : a.startTime.localeCompare(b.startTime);
                     })
                     .map((slot) => (
                       <tr key={slot.id}>
                         <td>
                           <strong>{slot.day}</strong>
                         </td>
-                        <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5 }}>
+                        <td
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 12.5,
+                          }}
+                        >
                           {slot.startTime} – {slot.endTime}
                         </td>
                         <td>
@@ -225,7 +392,9 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                           <span>{slot.courseTitle}</span>
                         </td>
                         <td>
-                          <span className="badge status-Not-Started">{slot.sessionType}</span>
+                          <span className="badge status-Not-Started">
+                            {slot.sessionType}
+                          </span>
                         </td>
                         <td>{(slot.room || 'TBA').trim()}</td>
                         <td>
