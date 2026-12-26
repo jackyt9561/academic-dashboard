@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarClock, List, LayoutGrid, MapPin, Pencil, Trash2 } from 'lucide-react';
 import type { DayOfWeek, Subject, TimetableSlot } from '../types';
+import { layoutDaySlotsIntoColumns, pluralize } from '../utils/academicMath';
 
 interface TimetableSectionProps {
   slots: TimetableSlot[];
@@ -10,9 +11,9 @@ interface TimetableSectionProps {
   onDeleteSlot: (id: string) => void;
 }
 
-const DAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const ALL_DAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const START_HOUR = 8;
-const END_HOUR = 20; // 08:00 to 20:00
+const END_HOUR = 21; // 08:00 to 21:00
 const HOUR_HEIGHT = 56;
 
 function timeToHours(t: string): number {
@@ -28,9 +29,6 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
   onDeleteSlot,
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-
-  const hasSunday = slots.some((s) => s.day === 'Sun');
-  const visibleDays: DayOfWeek[] = hasSunday ? [...DAYS, 'Sun'] : DAYS;
   const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
 
   const getSlotTagClass = (slot: TimetableSlot) => {
@@ -46,7 +44,9 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
         <div className="section-title-group">
           <CalendarClock size={18} />
           <h2 className="section-title">Semester Class Timetable</h2>
-          <span className="badge badge-mono tag-ochre">{slots.length} weekly sessions</span>
+          <span className="badge badge-mono tag-ochre">
+            {pluralize(slots.length, 'weekly session')}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -80,11 +80,11 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
           <div
             className="timetable-grid"
             style={{
-              gridTemplateColumns: `68px repeat(${visibleDays.length}, minmax(132px, 1fr))`,
+              gridTemplateColumns: `60px repeat(${ALL_DAYS.length}, minmax(108px, 1fr))`,
             }}
           >
             <div className="tt-header-cell">Time</div>
-            {visibleDays.map((day) => (
+            {ALL_DAYS.map((day) => (
               <div key={day} className="tt-header-cell">
                 {day}
               </div>
@@ -102,9 +102,11 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
               ))}
             </div>
 
-            {visibleDays.map((day) => {
+            {ALL_DAYS.map((day) => {
               const rowHeight = compact ? 48 : HOUR_HEIGHT;
               const daySlots = slots.filter((s) => s.day === day);
+              const positionedSlots = layoutDaySlotsIntoColumns(daySlots);
+
               return (
                 <div
                   key={day}
@@ -114,26 +116,45 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                     backgroundSize: `100% ${rowHeight}px`,
                   }}
                 >
-                  {daySlots.map((slot) => {
+                  {positionedSlots.map(({ slot, colIndex, totalCols }) => {
                     const startH = Math.max(START_HOUR, timeToHours(slot.startTime));
-                    const endH = Math.min(END_HOUR, Math.max(startH + 0.85, timeToHours(slot.endTime)));
+                    const endH = Math.min(
+                      END_HOUR,
+                      Math.max(startH + 0.75, timeToHours(slot.endTime)),
+                    );
                     const top = (startH - START_HOUR) * rowHeight + 2;
                     const height = Math.max(40, (endH - startH) * rowHeight - 4);
                     const venue = (slot.room || 'TBA').trim();
+
+                    const colWidthPct = 100 / totalCols;
+                    const leftCss = `calc(${colIndex * colWidthPct}% + 3px)`;
+                    const widthCss = `calc(${colWidthPct}% - 6px)`;
 
                     return (
                       <div
                         key={slot.id}
                         className={`tt-slot-card ${getSlotTagClass(slot)}`}
-                        style={{ top, height }}
+                        style={{
+                          top,
+                          height,
+                          left: leftCss,
+                          right: 'auto',
+                          width: widthCss,
+                        }}
                         onClick={() => onEditSlotSubject(slot)}
                         title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, Venue: ${venue}). Click to edit subject & schedule.`}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 3 }}>
                           <span className="tt-slot-code">{slot.courseCode}</span>
-                          <span style={{ fontSize: 10, opacity: 0.82 }}>{slot.sessionType}</span>
+                          {totalCols === 1 && (
+                            <span style={{ fontSize: 9.5, opacity: 0.82 }}>
+                              {slot.sessionType}
+                            </span>
+                          )}
                         </div>
-                        {!compact && <div className="tt-slot-title">{slot.courseTitle}</div>}
+                        {!compact && totalCols === 1 && (
+                          <div className="tt-slot-title">{slot.courseTitle}</div>
+                        )}
                         <div className="tt-slot-meta">
                           {slot.startTime}–{slot.endTime}
                         </div>
@@ -142,12 +163,14 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: 3,
+                            gap: 2,
                             fontWeight: 500,
                           }}
                         >
-                          <MapPin size={10} />
-                          <span>{venue}</span>
+                          <MapPin size={9} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {venue}
+                          </span>
                         </div>
                       </div>
                     );
@@ -181,7 +204,7 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                 ) : (
                   [...slots]
                     .sort((a, b) => {
-                      const dDiff = visibleDays.indexOf(a.day) - visibleDays.indexOf(b.day);
+                      const dDiff = ALL_DAYS.indexOf(a.day) - ALL_DAYS.indexOf(b.day);
                       return dDiff !== 0 ? dDiff : a.startTime.localeCompare(b.startTime);
                     })
                     .map((slot) => (
@@ -193,7 +216,10 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                           {slot.startTime} – {slot.endTime}
                         </td>
                         <td>
-                          <span className={`badge badge-mono ${getSlotTagClass(slot)}`} style={{ marginRight: 8 }}>
+                          <span
+                            className={`badge badge-mono ${getSlotTagClass(slot)}`}
+                            style={{ marginRight: 8 }}
+                          >
                             {slot.courseCode}
                           </span>
                           <span>{slot.courseTitle}</span>

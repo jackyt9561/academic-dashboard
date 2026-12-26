@@ -1,9 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarClock,
   Download,
   FileUp,
   Plus,
+  Sparkles,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,15 +21,22 @@ import type {
   ExamItem,
   ExamStatus,
   ExamType,
+  GpaScale,
   InternshipApplication,
   InternshipStage,
+  SemesterTerm,
   Subject,
   TimetableSlot,
   UrgencyLevel,
 } from '../types';
 import {
   computeSubjectGradeSummary,
+  computeTargetGradeRequirement,
   createId,
+  detectScheduleConflicts,
+  getGpaCutoffs,
+  isValidTimeRange,
+  percentToLetterAndGpa,
   toISODateOffset,
   validateImportedState,
 } from '../utils/academicMath';
@@ -50,23 +60,36 @@ interface SubjectSessionDraft {
   room: string;
 }
 
-/* 1. Subject Modal (Merged with Weekly Class Schedule & Venues) */
+/* 1. Subject Modal (Merged with Weekly Class Schedule & Venues + Time & Overlap Validation) */
 export const SubjectModal: React.FC<{
   editing: Subject | null;
   initialSlots: TimetableSlot[];
+  allTimetableSlots: TimetableSlot[];
+  activeSemesterTitle: string;
   onClose: () => void;
   onSave: (subject: Subject, slots: TimetableSlot[], isEdit: boolean) => void;
   onDelete?: (id: string) => void;
-}> = ({ editing, initialSlots, onClose, onSave, onDelete }) => {
+}> = ({
+  editing,
+  initialSlots,
+  allTimetableSlots,
+  activeSemesterTitle,
+  onClose,
+  onSave,
+  onDelete,
+}) => {
   const [code, setCode] = useState(editing?.code || '');
   const [name, setName] = useState(editing?.name || '');
   const [instructor, setInstructor] = useState(editing?.instructor || '');
   const [credits, setCredits] = useState(editing?.credits ?? 3);
-  const [semester, setSemester] = useState(editing?.semester || '');
+  const [semester, setSemester] = useState(editing?.semester || activeSemesterTitle || '');
+  const [targetGrade, setTargetGrade] = useState(editing?.targetGrade ?? 85);
   const [colorTag, setColorTag] = useState<Subject['colorTag']>(
     editing?.colorTag || 'sage',
   );
   const [notes, setNotes] = useState(editing?.notes || '');
+  const [allowOverlap, setAllowOverlap] = useState(false);
+  const [formAttempted, setFormAttempted] = useState(false);
 
   const [sessions, setSessions] = useState<SubjectSessionDraft[]>(() => {
     if (editing) {
@@ -91,6 +114,28 @@ export const SubjectModal: React.FC<{
     ];
   });
 
+  const timeRangeErrors = useMemo(() => {
+    const errs: Array<{ index: number; message: string }> = [];
+    sessions.forEach((row, idx) => {
+      if (!isValidTimeRange(row.startTime, row.endTime)) {
+        errs.push({
+          index: idx,
+          message: `Session ${idx + 1} (${row.day}): End time (${row.endTime || '—'}) must be later than start time (${row.startTime || '—'}).`,
+        });
+      }
+    });
+    return errs;
+  }, [sessions]);
+
+  const scheduleConflicts = useMemo(() => {
+    return detectScheduleConflicts(
+      sessions,
+      allTimetableSlots,
+      editing?.id,
+      editing?.code || code,
+    );
+  }, [sessions, allTimetableSlots, editing?.id, editing?.code, code]);
+
   const handleAddSessionRow = () => {
     setSessions((prev) => [
       ...prev,
@@ -109,6 +154,7 @@ export const SubjectModal: React.FC<{
     id: string,
     patch: Partial<SubjectSessionDraft>,
   ) => {
+    setAllowOverlap(false);
     setSessions((prev) =>
       prev.map((row) => (row.id === id ? { ...row, ...patch } : row)),
     );
@@ -120,7 +166,10 @@ export const SubjectModal: React.FC<{
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormAttempted(true);
     if (!code.trim() || !name.trim()) return;
+    if (timeRangeErrors.length > 0) return;
+    if (scheduleConflicts.length > 0 && !allowOverlap) return;
 
     const subjectId = editing?.id || createId('sub');
     const normalizedCode = code.trim().toUpperCase();
@@ -132,9 +181,10 @@ export const SubjectModal: React.FC<{
       code: normalizedCode,
       name: normalizedName,
       instructor: normalizedInstructor,
-      credits: Number(credits) || 3,
-      semester: semester.trim(),
+      credits: Number.isFinite(Number(credits)) ? Math.max(0, Number(credits)) : 3,
+      semester: semester.trim() || activeSemesterTitle,
       colorTag,
+      targetGrade: Math.min(100, Math.max(0, Number(targetGrade) || 85)),
       notes: notes.trim(),
     };
 
@@ -145,8 +195,8 @@ export const SubjectModal: React.FC<{
       courseTitle: normalizedName,
       sessionType: row.sessionType,
       day: row.day,
-      startTime: row.startTime || '09:00',
-      endTime: row.endTime || '10:30',
+      startTime: row.startTime,
+      endTime: row.endTime,
       room: row.room.trim() || 'TBA',
       instructor: normalizedInstructor || undefined,
     }));
@@ -155,11 +205,19 @@ export const SubjectModal: React.FC<{
     onClose();
   };
 
+  const invalidRowSet = new Set(timeRangeErrors.map((e) => e.index));
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel modal-wide" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel modal-wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subject-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">
+          <h3 id="subject-modal-title" className="modal-title">
             {editing ? 'Edit Subject & Class Schedule' : 'Add Subject & Class Schedule'}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
@@ -224,6 +282,22 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field">
+              <label className="form-label" htmlFor="subject-target-input">
+                Target Grade (%)
+              </label>
+              <input
+                id="subject-target-input"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                className="input-control"
+                value={targetGrade}
+                onChange={(e) => setTargetGrade(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="form-field">
               <label className="form-label" htmlFor="subject-semester-input">
                 Semester
               </label>
@@ -232,6 +306,18 @@ export const SubjectModal: React.FC<{
                 className="input-control"
                 value={semester}
                 onChange={(e) => setSemester(e.target.value)}
+              />
+            </div>
+
+            <div className="form-field">
+              <label className="form-label" htmlFor="subject-notes-input">
+                Course Notes
+              </label>
+              <input
+                id="subject-notes-input"
+                className="input-control"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
               />
             </div>
 
@@ -257,18 +343,6 @@ export const SubjectModal: React.FC<{
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="form-field full-span">
-              <label className="form-label" htmlFor="subject-notes-input">
-                Course Notes
-              </label>
-              <input
-                id="subject-notes-input"
-                className="input-control"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
             </div>
           </div>
 
@@ -297,7 +371,7 @@ export const SubjectModal: React.FC<{
                   Weekly Class Time Slots & Venues
                 </strong>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Sessions added here appear automatically on your Semester Class Timetable.
+                  Sessions added here appear automatically on your Mon–Sun Semester Class Timetable.
                 </div>
               </div>
 
@@ -331,97 +405,167 @@ export const SubjectModal: React.FC<{
                       </tr>
                     </thead>
                     <tbody>
-                      {sessions.map((row, idx) => (
-                        <tr key={row.id}>
-                          <td>
-                            <select
-                              aria-label={`Session ${idx + 1} type`}
-                              className="select-control"
-                              style={{ padding: '4px 8px' }}
-                              value={row.sessionType}
-                              onChange={(e) =>
-                                handleUpdateSession(row.id, {
-                                  sessionType: e.target.value as TimetableSlot['sessionType'],
-                                })
-                              }
-                            >
-                              <option value="Lecture">Lecture</option>
-                              <option value="Tutorial">Tutorial</option>
-                              <option value="Lab">Lab</option>
-                              <option value="Seminar">Seminar</option>
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Session ${idx + 1} day`}
-                              className="select-control"
-                              style={{ padding: '4px 8px' }}
-                              value={row.day}
-                              onChange={(e) =>
-                                handleUpdateSession(row.id, {
-                                  day: e.target.value as DayOfWeek,
-                                })
-                              }
-                            >
-                              {DAYS.map((d) => (
-                                <option key={d} value={d}>
-                                  {d}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
-                            <input
-                              type="time"
-                              required
-                              aria-label={`Session ${idx + 1} start time`}
-                              className="input-control"
-                              style={{ padding: '4px 8px' }}
-                              value={row.startTime}
-                              onChange={(e) =>
-                                handleUpdateSession(row.id, { startTime: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="time"
-                              required
-                              aria-label={`Session ${idx + 1} end time`}
-                              className="input-control"
-                              style={{ padding: '4px 8px' }}
-                              value={row.endTime}
-                              onChange={(e) =>
-                                handleUpdateSession(row.id, { endTime: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <input
-                              aria-label={`Session ${idx + 1} venue`}
-                              className="input-control"
-                              style={{ minWidth: 135, padding: '4px 8px' }}
-                              value={row.room}
-                              onChange={(e) =>
-                                handleUpdateSession(row.id, { room: e.target.value })
-                              }
-                            />
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`Remove session ${idx + 1}`}
-                              onClick={() => handleRemoveSession(row.id)}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {sessions.map((row, idx) => {
+                        const isInvalidTime = invalidRowSet.has(idx);
+                        return (
+                          <tr
+                            key={row.id}
+                            style={
+                              isInvalidTime
+                                ? { background: 'var(--danger-bg)' }
+                                : undefined
+                            }
+                          >
+                            <td>
+                              <select
+                                aria-label={`Session ${idx + 1} type`}
+                                className="select-control"
+                                style={{ padding: '4px 8px' }}
+                                value={row.sessionType}
+                                onChange={(e) =>
+                                  handleUpdateSession(row.id, {
+                                    sessionType: e.target.value as TimetableSlot['sessionType'],
+                                  })
+                                }
+                              >
+                                <option value="Lecture">Lecture</option>
+                                <option value="Tutorial">Tutorial</option>
+                                <option value="Lab">Lab</option>
+                                <option value="Seminar">Seminar</option>
+                              </select>
+                            </td>
+                            <td>
+                              <select
+                                aria-label={`Session ${idx + 1} day`}
+                                className="select-control"
+                                style={{ padding: '4px 8px' }}
+                                value={row.day}
+                                onChange={(e) =>
+                                  handleUpdateSession(row.id, {
+                                    day: e.target.value as DayOfWeek,
+                                  })
+                                }
+                              >
+                                {DAYS.map((d) => (
+                                  <option key={d} value={d}>
+                                    {d}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td>
+                              <input
+                                type="time"
+                                required
+                                aria-label={`Session ${idx + 1} start time`}
+                                className="input-control"
+                                style={{ padding: '4px 8px' }}
+                                value={row.startTime}
+                                onChange={(e) =>
+                                  handleUpdateSession(row.id, { startTime: e.target.value })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="time"
+                                required
+                                aria-label={`Session ${idx + 1} end time`}
+                                className="input-control"
+                                style={{
+                                  padding: '4px 8px',
+                                  borderColor: isInvalidTime ? 'var(--danger-text)' : undefined,
+                                }}
+                                value={row.endTime}
+                                onChange={(e) =>
+                                  handleUpdateSession(row.id, { endTime: e.target.value })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                aria-label={`Session ${idx + 1} venue`}
+                                className="input-control"
+                                style={{ minWidth: 130, padding: '4px 8px' }}
+                                value={row.room}
+                                onChange={(e) =>
+                                  handleUpdateSession(row.id, { room: e.target.value })
+                                }
+                              />
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label={`Remove session ${idx + 1}`}
+                                onClick={() => handleRemoveSession(row.id)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {/* Inline Time Validation Error */}
+            {timeRangeErrors.length > 0 && (
+              <div
+                id="subject-time-error"
+                role="alert"
+                className="callout callout-danger"
+                style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+              >
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <AlertTriangle size={14} /> Invalid Class Time Range
+                </strong>
+                {timeRangeErrors.map((err) => (
+                  <div key={err.index}>{err.message}</div>
+                ))}
+              </div>
+            )}
+
+            {/* Schedule Overlap Detection & Confirmation */}
+            {timeRangeErrors.length === 0 && scheduleConflicts.length > 0 && (
+              <div
+                id="subject-overlap-warning"
+                role="alert"
+                className="callout callout-warning"
+                style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+              >
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <AlertTriangle size={14} /> Schedule Conflict Detected
+                </strong>
+                {scheduleConflicts.map((c, i) => (
+                  <div key={`${c.sessionIndex}-${i}`}>{c.message}</div>
+                ))}
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 4,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    id="confirm-schedule-overlap"
+                    type="checkbox"
+                    checked={allowOverlap}
+                    onChange={(e) => setAllowOverlap(e.target.checked)}
+                  />
+                  Save anyway and display overlapping classes side-by-side on the timetable
+                </label>
+                {formAttempted && !allowOverlap && (
+                  <div style={{ fontWeight: 600 }}>
+                    Please adjust the session times or check the confirmation box above to save.
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -444,7 +588,16 @@ export const SubjectModal: React.FC<{
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form="subject-form" className="btn btn-primary">
+          <button
+            type="submit"
+            form="subject-form"
+            id="btn-save-subject-modal"
+            className="btn btn-primary"
+            disabled={
+              timeRangeErrors.length > 0 ||
+              (scheduleConflicts.length > 0 && !allowOverlap)
+            }
+          >
             {editing ? 'Save Subject & Schedule' : 'Create Subject & Schedule'}
           </button>
         </div>
@@ -453,16 +606,25 @@ export const SubjectModal: React.FC<{
   );
 };
 
-/* 3. Assignment / Project Modal (Individual or Group) */
+/* 2. Assignment / Project Modal (with Due Date label, Custom Max Score, & >100% Weight Guard) */
 export const AssignmentModal: React.FC<{
   editing: AssignmentItem | null;
   subjects: Subject[];
+  existingAssignments: AssignmentItem[];
+  existingExams: ExamItem[];
   onClose: () => void;
   onSave: (item: AssignmentItem, isEdit: boolean) => void;
-}> = ({ editing, subjects, onClose, onSave }) => {
+}> = ({
+  editing,
+  subjects,
+  existingAssignments,
+  existingExams,
+  onClose,
+  onSave,
+}) => {
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing?.subjectId || subjects[0]?.id || '',
+    editing ? editing.subjectId : subjects[0]?.id || '',
   );
   const [workType, setWorkType] = useState<AssignmentWorkType>(
     editing?.workType || 'Individual',
@@ -481,10 +643,26 @@ export const AssignmentModal: React.FC<{
       : '',
   );
   const [maxScore, setMaxScore] = useState(editing?.maxScore ?? 100);
+  const [confirmOver100, setConfirmOver100] = useState(false);
+
+  const projectedSubjectWeight = useMemo(() => {
+    if (!subjectId) return 0;
+    const otherAsgWeight = existingAssignments
+      .filter((a) => a.subjectId === subjectId && a.id !== editing?.id)
+      .reduce((sum, a) => sum + (a.scoreWeight || 0), 0);
+    const examWeight = existingExams
+      .filter((ex) => ex.subjectId === subjectId)
+      .reduce((sum, ex) => sum + (ex.scoreWeight || 0), 0);
+    return Math.round((otherAsgWeight + examWeight + (Number(scoreWeight) || 0)) * 100) / 100;
+  }, [subjectId, existingAssignments, existingExams, editing?.id, scoreWeight]);
+
+  const isOver100 = Boolean(subjectId) && projectedSubjectWeight > 100.05;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (isOver100 && !confirmOver100) return;
+
     onSave(
       {
         id: editing?.id || createId('asg'),
@@ -507,9 +685,15 @@ export const AssignmentModal: React.FC<{
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="assignment-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">
+          <h3 id="assignment-modal-title" className="modal-title">
             {editing ? 'Edit Assignment / Project' : 'Add Assignment / Project'}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
@@ -540,22 +724,30 @@ export const AssignmentModal: React.FC<{
 
           <div className="form-grid">
             <div className="form-field full-span">
-              <label className="form-label">Assignment / Project Title *</label>
+              <label className="form-label" htmlFor="asg-title-input">
+                Assignment / Project Title *
+              </label>
               <input
+                id="asg-title-input"
                 required
                 className="input-control"
-                placeholder="e.g. Lab 3 Distributed Consensus Implementation"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Subject</label>
+              <label className="form-label" htmlFor="asg-subject-select">
+                Subject
+              </label>
               <select
+                id="asg-subject-select"
                 className="select-control"
                 value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
+                onChange={(e) => {
+                  setSubjectId(e.target.value);
+                  setConfirmOver100(false);
+                }}
               >
                 <option value="">— Unassigned / General —</option>
                 {subjects.map((s) => (
@@ -567,8 +759,11 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Urgency</label>
+              <label className="form-label" htmlFor="asg-urgency-select">
+                Urgency
+              </label>
               <select
+                id="asg-urgency-select"
                 className="select-control"
                 value={urgency}
                 onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
@@ -580,8 +775,11 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Post Date (Released)</label>
+              <label className="form-label" htmlFor="asg-post-date">
+                Post Date (Released)
+              </label>
               <input
+                id="asg-post-date"
                 type="date"
                 className="input-control"
                 value={postDate}
@@ -590,9 +788,12 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Push Date (Official Submission Due) *</label>
+              <label className="form-label" htmlFor="asg-due-date">
+                Due Date *
+              </label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
+                  id="asg-due-date"
                   type="date"
                   required
                   className="input-control"
@@ -602,6 +803,7 @@ export const AssignmentModal: React.FC<{
                 />
                 <input
                   type="time"
+                  aria-label="Assignment due time"
                   className="input-control"
                   value={dueTime}
                   onChange={(e) => setDueTime(e.target.value)}
@@ -610,8 +812,11 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Status</label>
+              <label className="form-label" htmlFor="asg-status-select">
+                Status
+              </label>
               <select
+                id="asg-status-select"
                 className="select-control"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as AssignmentStatus)}
@@ -624,25 +829,34 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Subject Score Weight (%)</label>
+              <label className="form-label" htmlFor="asg-weight-input">
+                Subject Score Weight (%)
+              </label>
               <input
+                id="asg-weight-input"
                 type="number"
                 min={0}
                 max={100}
                 step={0.5}
                 className="input-control"
                 value={scoreWeight}
-                onChange={(e) => setScoreWeight(Number(e.target.value))}
+                onChange={(e) => {
+                  setScoreWeight(Number(e.target.value));
+                  setConfirmOver100(false);
+                }}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Earned Score (Optional)</label>
+              <label className="form-label" htmlFor="asg-earned-input">
+                Earned Score (Optional)
+              </label>
               <input
+                id="asg-earned-input"
                 type="number"
                 min={0}
                 step={0.5}
-                placeholder="Leave blank until graded"
+                placeholder="Ungraded"
                 className="input-control"
                 value={earnedScore}
                 onChange={(e) => setEarnedScore(e.target.value)}
@@ -650,23 +864,49 @@ export const AssignmentModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Max Score</label>
+              <label className="form-label" htmlFor="asg-max-input">
+                Max Points (e.g. 20, 50, 100)
+              </label>
               <input
+                id="asg-max-input"
                 type="number"
                 min={1}
+                step={1}
                 className="input-control"
                 value={maxScore}
                 onChange={(e) => setMaxScore(Number(e.target.value))}
               />
             </div>
           </div>
+
+          {isOver100 && (
+            <div id="assignment-weight-warning" role="alert" className="callout callout-warning">
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                Total weight for this subject would reach {projectedSubjectWeight}% (exceeds 100%).
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                <input
+                  id="confirm-asg-over-100"
+                  type="checkbox"
+                  checked={confirmOver100}
+                  onChange={(e) => setConfirmOver100(e.target.checked)}
+                />
+                Confirm saving total course weight above 100% (extra credit)
+              </label>
+            </div>
+          )}
         </form>
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form="assignment-form" className="btn btn-primary">
+          <button
+            type="submit"
+            form="assignment-form"
+            className="btn btn-primary"
+            disabled={isOver100 && !confirmOver100}
+          >
             {editing ? 'Save Changes' : 'Add Assignment'}
           </button>
         </div>
@@ -675,16 +915,25 @@ export const AssignmentModal: React.FC<{
   );
 };
 
-/* 4. Test / Exam Modal */
+/* 3. Test / Exam Modal (with Custom Max Points & >100% Weight Guard) */
 export const ExamModal: React.FC<{
   editing: ExamItem | null;
   subjects: Subject[];
+  existingAssignments: AssignmentItem[];
+  existingExams: ExamItem[];
   onClose: () => void;
   onSave: (exam: ExamItem, isEdit: boolean) => void;
-}> = ({ editing, subjects, onClose, onSave }) => {
+}> = ({
+  editing,
+  subjects,
+  existingAssignments,
+  existingExams,
+  onClose,
+  onSave,
+}) => {
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing?.subjectId || subjects[0]?.id || '',
+    editing ? editing.subjectId : subjects[0]?.id || '',
   );
   const [examType, setExamType] = useState<ExamType>(editing?.examType || 'Midterm');
   const [date, setDate] = useState(editing?.date || toISODateOffset(14));
@@ -697,10 +946,27 @@ export const ExamModal: React.FC<{
       ? String(editing.earnedScore)
       : '',
   );
+  const [maxScore, setMaxScore] = useState(editing?.maxScore ?? 100);
+  const [confirmOver100, setConfirmOver100] = useState(false);
+
+  const projectedSubjectWeight = useMemo(() => {
+    if (!subjectId) return 0;
+    const asgWeight = existingAssignments
+      .filter((a) => a.subjectId === subjectId)
+      .reduce((sum, a) => sum + (a.scoreWeight || 0), 0);
+    const otherExamWeight = existingExams
+      .filter((ex) => ex.subjectId === subjectId && ex.id !== editing?.id)
+      .reduce((sum, ex) => sum + (ex.scoreWeight || 0), 0);
+    return Math.round((asgWeight + otherExamWeight + (Number(scoreWeight) || 0)) * 100) / 100;
+  }, [subjectId, existingAssignments, existingExams, editing?.id, scoreWeight]);
+
+  const isOver100 = Boolean(subjectId) && projectedSubjectWeight > 100.05;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (isOver100 && !confirmOver100) return;
+
     onSave(
       {
         id: editing?.id || createId('ex'),
@@ -713,7 +979,7 @@ export const ExamModal: React.FC<{
         status,
         scoreWeight: Math.max(0, Number(scoreWeight) || 0),
         earnedScore: earnedScore === '' ? null : Math.max(0, Number(earnedScore)),
-        maxScore: editing?.maxScore || 100,
+        maxScore: Math.max(1, Number(maxScore) || 100),
       },
       Boolean(editing),
     );
@@ -722,9 +988,17 @@ export const ExamModal: React.FC<{
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="exam-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">{editing ? 'Edit Test / Exam' : 'Add Test or Exam'}</h3>
+          <h3 id="exam-modal-title" className="modal-title">
+            {editing ? 'Edit Test / Exam' : 'Add Test or Exam'}
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -733,22 +1007,30 @@ export const ExamModal: React.FC<{
         <form id="exam-form" onSubmit={handleSubmit} className="modal-body">
           <div className="form-grid">
             <div className="form-field full-span">
-              <label className="form-label">Test / Exam Title *</label>
+              <label className="form-label" htmlFor="exam-title-input">
+                Test / Exam Title *
+              </label>
               <input
+                id="exam-title-input"
                 required
                 className="input-control"
-                placeholder="e.g. Midterm Written Test"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Subject</label>
+              <label className="form-label" htmlFor="exam-subject-select">
+                Subject
+              </label>
               <select
+                id="exam-subject-select"
                 className="select-control"
                 value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
+                onChange={(e) => {
+                  setSubjectId(e.target.value);
+                  setConfirmOver100(false);
+                }}
               >
                 <option value="">— Unassigned / General —</option>
                 {subjects.map((s) => (
@@ -760,8 +1042,11 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Assessment Category</label>
+              <label className="form-label" htmlFor="exam-type-select">
+                Assessment Category
+              </label>
               <select
+                id="exam-type-select"
                 className="select-control"
                 value={examType}
                 onChange={(e) => setExamType(e.target.value as ExamType)}
@@ -774,8 +1059,11 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Date *</label>
+              <label className="form-label" htmlFor="exam-date-input">
+                Date *
+              </label>
               <input
+                id="exam-date-input"
                 type="date"
                 required
                 className="input-control"
@@ -785,8 +1073,11 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Start Time</label>
+              <label className="form-label" htmlFor="exam-time-input">
+                Start Time
+              </label>
               <input
+                id="exam-time-input"
                 type="time"
                 className="input-control"
                 value={startTime}
@@ -795,18 +1086,23 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Venue / Room</label>
+              <label className="form-label" htmlFor="exam-venue-input">
+                Venue / Room
+              </label>
               <input
+                id="exam-venue-input"
                 className="input-control"
-                placeholder="e.g. Grand Hall A"
                 value={venue}
                 onChange={(e) => setVenue(e.target.value)}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Status</label>
+              <label className="form-label" htmlFor="exam-status-select">
+                Status
+              </label>
               <select
+                id="exam-status-select"
                 className="select-control"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ExamStatus)}
@@ -818,39 +1114,84 @@ export const ExamModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Score Weight (%)</label>
+              <label className="form-label" htmlFor="exam-weight-input">
+                Score Weight (%)
+              </label>
               <input
+                id="exam-weight-input"
                 type="number"
                 min={0}
                 max={100}
                 step={0.5}
                 className="input-control"
                 value={scoreWeight}
-                onChange={(e) => setScoreWeight(Number(e.target.value))}
+                onChange={(e) => {
+                  setScoreWeight(Number(e.target.value));
+                  setConfirmOver100(false);
+                }}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Earned Score (out of 100)</label>
+              <label className="form-label" htmlFor="exam-earned-input">
+                Earned Score (Optional)
+              </label>
               <input
+                id="exam-earned-input"
                 type="number"
                 min={0}
-                max={100}
                 step={0.5}
-                placeholder="Optional"
+                placeholder="Ungraded"
                 className="input-control"
                 value={earnedScore}
                 onChange={(e) => setEarnedScore(e.target.value)}
               />
             </div>
+
+            <div className="form-field">
+              <label className="form-label" htmlFor="exam-max-input">
+                Max Points (e.g. 20, 50, 100)
+              </label>
+              <input
+                id="exam-max-input"
+                type="number"
+                min={1}
+                step={1}
+                className="input-control"
+                value={maxScore}
+                onChange={(e) => setMaxScore(Number(e.target.value))}
+              />
+            </div>
           </div>
+
+          {isOver100 && (
+            <div id="exam-weight-warning" role="alert" className="callout callout-warning">
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                Total weight for this subject would reach {projectedSubjectWeight}% (exceeds 100%).
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                <input
+                  id="confirm-exam-over-100"
+                  type="checkbox"
+                  checked={confirmOver100}
+                  onChange={(e) => setConfirmOver100(e.target.checked)}
+                />
+                Confirm saving total course weight above 100% (extra credit)
+              </label>
+            </div>
+          )}
         </form>
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form="exam-form" className="btn btn-primary">
+          <button
+            type="submit"
+            form="exam-form"
+            className="btn btn-primary"
+            disabled={isOver100 && !confirmOver100}
+          >
             {editing ? 'Save Changes' : 'Add Test / Exam'}
           </button>
         </div>
@@ -859,38 +1200,52 @@ export const ExamModal: React.FC<{
   );
 };
 
-/* 5. Activity / Important Date Modal */
+/* 4. Activity / Important Date Modal (Supports both Add and Edit) */
 export const ActivityModal: React.FC<{
+  editing?: ActivityItem | null;
   defaultDate?: string;
   onClose: () => void;
-  onSave: (item: ActivityItem) => void;
-}> = ({ defaultDate, onClose, onSave }) => {
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<ActivityCategory>('Club / Society');
-  const [date, setDate] = useState(defaultDate || toISODateOffset(3));
-  const [time, setTime] = useState('18:00');
-  const [location, setLocation] = useState('');
+  onSave: (item: ActivityItem, isEdit: boolean) => void;
+}> = ({ editing = null, defaultDate, onClose, onSave }) => {
+  const [title, setTitle] = useState(editing?.title || '');
+  const [category, setCategory] = useState<ActivityCategory>(
+    editing?.category || 'Club / Society',
+  );
+  const [date, setDate] = useState(editing?.date || defaultDate || toISODateOffset(3));
+  const [time, setTime] = useState(editing?.time ?? '18:00');
+  const [location, setLocation] = useState(editing?.location || '');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onSave({
-      id: createId('act'),
-      title: title.trim(),
-      category,
-      date,
-      time,
-      location: location.trim(),
-      completed: false,
-    });
+    onSave(
+      {
+        id: editing?.id || createId('act'),
+        title: title.trim(),
+        category,
+        date,
+        time,
+        location: location.trim(),
+        completed: editing?.completed ?? false,
+      },
+      Boolean(editing),
+    );
     onClose();
   };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="activity-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">Add Activity / Important Date</h3>
+          <h3 id="activity-modal-title" className="modal-title">
+            {editing ? 'Edit Activity / Important Date' : 'Add Activity / Important Date'}
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -899,19 +1254,24 @@ export const ActivityModal: React.FC<{
         <form id="activity-form" onSubmit={handleSubmit} className="modal-body">
           <div className="form-grid">
             <div className="form-field full-span">
-              <label className="form-label">Activity / Milestone Title *</label>
+              <label className="form-label" htmlFor="activity-title-input">
+                Activity / Milestone Title *
+              </label>
               <input
+                id="activity-title-input"
                 required
                 className="input-control"
-                placeholder="e.g. Case Competition Pitch Night or Course Add/Drop Deadline"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Category</label>
+              <label className="form-label" htmlFor="activity-category-select">
+                Category
+              </label>
               <select
+                id="activity-category-select"
                 className="select-control"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ActivityCategory)}
@@ -925,8 +1285,11 @@ export const ActivityModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Date *</label>
+              <label className="form-label" htmlFor="activity-date-input">
+                Date *
+              </label>
               <input
+                id="activity-date-input"
                 type="date"
                 required
                 className="input-control"
@@ -936,8 +1299,11 @@ export const ActivityModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Time</label>
+              <label className="form-label" htmlFor="activity-time-input">
+                Time
+              </label>
               <input
+                id="activity-time-input"
                 type="time"
                 className="input-control"
                 value={time}
@@ -946,10 +1312,12 @@ export const ActivityModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Location</label>
+              <label className="form-label" htmlFor="activity-location-input">
+                Location
+              </label>
               <input
+                id="activity-location-input"
                 className="input-control"
-                placeholder="e.g. Student Commons"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
               />
@@ -962,7 +1330,7 @@ export const ActivityModal: React.FC<{
             Cancel
           </button>
           <button type="submit" form="activity-form" className="btn btn-primary">
-            Add to Calendar
+            {editing ? 'Save Activity' : 'Add to Calendar'}
           </button>
         </div>
       </div>
@@ -970,7 +1338,7 @@ export const ActivityModal: React.FC<{
   );
 };
 
-/* 6. Internship / Job Application Modal */
+/* 5. Internship / Job Application Modal */
 export const InternshipModal: React.FC<{
   editing: InternshipApplication | null;
   defaultStage?: InternshipStage;
@@ -1008,9 +1376,15 @@ export const InternshipModal: React.FC<{
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="internship-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">
+          <h3 id="internship-modal-title" className="modal-title">
             {editing ? 'Edit Application' : 'Add Internship / Job Application'}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
@@ -1021,8 +1395,11 @@ export const InternshipModal: React.FC<{
         <form id="internship-form" onSubmit={handleSubmit} className="modal-body">
           <div className="form-grid">
             <div className="form-field">
-              <label className="form-label">Company *</label>
+              <label className="form-label" htmlFor="intern-company-input">
+                Company *
+              </label>
               <input
+                id="intern-company-input"
                 required
                 className="input-control"
                 value={company}
@@ -1031,8 +1408,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Role / Programme *</label>
+              <label className="form-label" htmlFor="intern-role-input">
+                Role / Programme *
+              </label>
               <input
+                id="intern-role-input"
                 required
                 className="input-control"
                 value={role}
@@ -1041,15 +1421,18 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Pipeline Stage</label>
+              <label className="form-label" htmlFor="intern-stage-select">
+                Pipeline Stage
+              </label>
               <select
+                id="intern-stage-select"
                 className="select-control"
                 value={stage}
                 onChange={(e) => setStage(e.target.value as InternshipStage)}
               >
                 <option value="Saved">Saved</option>
                 <option value="Applied">Applied</option>
-                <option value="OA">OA (Online Assessment)</option>
+                <option value="OA">Online Assessment (OA)</option>
                 <option value="Interview">Interview</option>
                 <option value="Offer">Offer</option>
                 <option value="Archived">Archived</option>
@@ -1057,8 +1440,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Location</label>
+              <label className="form-label" htmlFor="intern-location-input">
+                Location
+              </label>
               <input
+                id="intern-location-input"
                 className="input-control"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
@@ -1066,8 +1452,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Application / Next Step Deadline</label>
+              <label className="form-label" htmlFor="intern-deadline-input">
+                Application / Next Step Deadline
+              </label>
               <input
+                id="intern-deadline-input"
                 type="date"
                 className="input-control"
                 value={deadline}
@@ -1076,8 +1465,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Date Applied</label>
+              <label className="form-label" htmlFor="intern-applied-input">
+                Date Applied
+              </label>
               <input
+                id="intern-applied-input"
                 type="date"
                 className="input-control"
                 value={appliedDate}
@@ -1086,8 +1478,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field full-span">
-              <label className="form-label">Application Portal URL</label>
+              <label className="form-label" htmlFor="intern-url-input">
+                Application Portal URL
+              </label>
               <input
+                id="intern-url-input"
                 type="url"
                 className="input-control"
                 value={link}
@@ -1096,8 +1491,11 @@ export const InternshipModal: React.FC<{
             </div>
 
             <div className="form-field full-span">
-              <label className="form-label">Notes / Interview Progress</label>
+              <label className="form-label" htmlFor="intern-notes-input">
+                Notes / Interview Progress
+              </label>
               <input
+                id="intern-notes-input"
                 className="input-control"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -1119,41 +1517,215 @@ export const InternshipModal: React.FC<{
   );
 };
 
-/* 7. Unified Score Weights & Grades Editor Modal */
+/* 6. Unified Score Weights, Custom Max Points & "What-If" Grade Simulator Modal */
+interface AssessmentDraft {
+  scoreWeight: number;
+  earnedScore: number | null;
+  maxScore: number;
+  whatIfScore: number | null;
+}
+
 export const WeightsManagerModal: React.FC<{
   initialSubjectId?: string;
   subjects: Subject[];
   assignments: AssignmentItem[];
   exams: ExamItem[];
-  onUpdateAssignment: (id: string, patch: Partial<AssignmentItem>) => void;
-  onUpdateExam: (id: string, patch: Partial<ExamItem>) => void;
+  gpaScale: GpaScale;
+  onSaveBatch: (
+    assignmentPatches: Array<{
+      id: string;
+      scoreWeight: number;
+      earnedScore: number | null;
+      maxScore: number;
+    }>,
+    examPatches: Array<{
+      id: string;
+      scoreWeight: number;
+      earnedScore: number | null;
+      maxScore: number;
+    }>,
+    targetPatch?: { subjectId: string; targetGrade: number },
+  ) => void;
   onClose: () => void;
 }> = ({
   initialSubjectId,
   subjects,
   assignments,
   exams,
-  onUpdateAssignment,
-  onUpdateExam,
+  gpaScale,
+  onSaveBatch,
   onClose,
 }) => {
   const [selectedSubId, setSelectedSubId] = useState(
     initialSubjectId || subjects[0]?.id || '',
   );
+  const [confirmOver100, setConfirmOver100] = useState(false);
+
+  const [asgDrafts, setAsgDrafts] = useState<Record<string, AssessmentDraft>>(() => {
+    const map: Record<string, AssessmentDraft> = {};
+    for (const a of assignments) {
+      map[a.id] = {
+        scoreWeight: a.scoreWeight,
+        earnedScore: a.earnedScore,
+        maxScore: a.maxScore || 100,
+        whatIfScore: null,
+      };
+    }
+    return map;
+  });
+
+  const [examDrafts, setExamDrafts] = useState<Record<string, AssessmentDraft>>(() => {
+    const map: Record<string, AssessmentDraft> = {};
+    for (const ex of exams) {
+      map[ex.id] = {
+        scoreWeight: ex.scoreWeight,
+        earnedScore: ex.earnedScore,
+        maxScore: ex.maxScore || 100,
+        whatIfScore: null,
+      };
+    }
+    return map;
+  });
 
   const activeSubject = subjects.find((s) => s.id === selectedSubId);
-  const subAssignments = assignments.filter((a) => a.subjectId === selectedSubId);
-  const subExams = exams.filter((e) => e.subjectId === selectedSubId);
+  const [targetPct, setTargetPct] = useState<number>(activeSubject?.targetGrade ?? 85);
 
-  const summary = activeSubject
-    ? computeSubjectGradeSummary(activeSubject, assignments, exams)
-    : null;
+  const handleSubjectSwitch = (newId: string) => {
+    setSelectedSubId(newId);
+    setConfirmOver100(false);
+    const nextSub = subjects.find((s) => s.id === newId);
+    setTargetPct(nextSub?.targetGrade ?? 85);
+  };
+
+  const draftAssignmentsForSubject = useMemo(() => {
+    return assignments
+      .filter((a) => a.subjectId === selectedSubId)
+      .map((a) => {
+        const d = asgDrafts[a.id];
+        return d
+          ? {
+              ...a,
+              scoreWeight: d.scoreWeight,
+              earnedScore: d.earnedScore,
+              maxScore: d.maxScore,
+            }
+          : a;
+      });
+  }, [assignments, selectedSubId, asgDrafts]);
+
+  const draftExamsForSubject = useMemo(() => {
+    return exams
+      .filter((e) => e.subjectId === selectedSubId)
+      .map((e) => {
+        const d = examDrafts[e.id];
+        return d
+          ? {
+              ...e,
+              scoreWeight: d.scoreWeight,
+              earnedScore: d.earnedScore,
+              maxScore: d.maxScore,
+            }
+          : e;
+      });
+  }, [exams, selectedSubId, examDrafts]);
+
+  // Simulated ("What-If") assessments combine actual earnedScore or hypothetical whatIfScore
+  const simulatedSummary = useMemo(() => {
+    if (!activeSubject) return null;
+    const simAsgs = draftAssignmentsForSubject.map((a) => {
+      const wi = asgDrafts[a.id]?.whatIfScore;
+      return wi !== null && wi !== undefined ? { ...a, earnedScore: wi } : a;
+    });
+    const simExams = draftExamsForSubject.map((e) => {
+      const wi = examDrafts[e.id]?.whatIfScore;
+      return wi !== null && wi !== undefined ? { ...e, earnedScore: wi } : e;
+    });
+    return computeSubjectGradeSummary(activeSubject, simAsgs, simExams);
+  }, [activeSubject, draftAssignmentsForSubject, draftExamsForSubject, asgDrafts, examDrafts]);
+
+  const actualSummary = useMemo(() => {
+    if (!activeSubject) return null;
+    return computeSubjectGradeSummary(
+      activeSubject,
+      draftAssignmentsForSubject,
+      draftExamsForSubject,
+    );
+  }, [activeSubject, draftAssignmentsForSubject, draftExamsForSubject]);
+
+  // Check if ANY subject in the drafts exceeds 100% weight
+  const overAllocatedSubjects = useMemo(() => {
+    const list: Array<{ code: string; total: number }> = [];
+    for (const sub of subjects) {
+      const subAsgs = assignments
+        .filter((a) => a.subjectId === sub.id)
+        .map((a) => ({ ...a, ...(asgDrafts[a.id] || {}) }));
+      const subExs = exams
+        .filter((e) => e.subjectId === sub.id)
+        .map((e) => ({ ...e, ...(examDrafts[e.id] || {}) }));
+      const s = computeSubjectGradeSummary(sub, subAsgs, subExs);
+      if (s.rawTotalAllocatedWeight > 100.05) {
+        list.push({ code: sub.code, total: s.totalAllocatedWeight });
+      }
+    }
+    return list;
+  }, [subjects, assignments, exams, asgDrafts, examDrafts]);
+
+  const hasWhatIfActive = useMemo(() => {
+    return (
+      Object.values(asgDrafts).some((d) => d.whatIfScore !== null) ||
+      Object.values(examDrafts).some((d) => d.whatIfScore !== null)
+    );
+  }, [asgDrafts, examDrafts]);
+
+  const targetRequirement = useMemo(() => {
+    if (!simulatedSummary) return null;
+    return computeTargetGradeRequirement(simulatedSummary, targetPct);
+  }, [simulatedSummary, targetPct]);
+
+  const handleSave = () => {
+    if (overAllocatedSubjects.length > 0 && !confirmOver100) return;
+
+    const asgPatches = assignments.map((a) => {
+      const d = asgDrafts[a.id];
+      return {
+        id: a.id,
+        scoreWeight: d ? d.scoreWeight : a.scoreWeight,
+        earnedScore: d ? d.earnedScore : a.earnedScore,
+        maxScore: d ? Math.max(1, d.maxScore || 100) : a.maxScore,
+      };
+    });
+
+    const exPatches = exams.map((ex) => {
+      const d = examDrafts[ex.id];
+      return {
+        id: ex.id,
+        scoreWeight: d ? d.scoreWeight : ex.scoreWeight,
+        earnedScore: d ? d.earnedScore : ex.earnedScore,
+        maxScore: d ? Math.max(1, d.maxScore || 100) : ex.maxScore,
+      };
+    });
+
+    onSaveBatch(
+      asgPatches,
+      exPatches,
+      activeSubject ? { subjectId: activeSubject.id, targetGrade: targetPct } : undefined,
+    );
+    onClose();
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel modal-wide" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel modal-wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="weights-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">Edit Subject Score Weights & Earned Grades</h3>
+          <h3 id="weights-modal-title" className="modal-title">
+            Score Weights, Custom Max Points & &ldquo;What-If&rdquo; Grade Simulator
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -1177,117 +1749,243 @@ export const WeightsManagerModal: React.FC<{
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label className="form-label">Subject:</label>
+                  <label className="form-label" htmlFor="weights-subject-select">
+                    Subject:
+                  </label>
                   <select
+                    id="weights-subject-select"
                     className="select-control"
                     value={selectedSubId}
-                    onChange={(e) => setSelectedSubId(e.target.value)}
+                    onChange={(e) => handleSubjectSwitch(e.target.value)}
                   >
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.code} — {s.name}
+                        {s.code} — {s.name} ({s.credits} cr)
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {summary && (
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                {actualSummary && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <span
                       className={`badge badge-mono ${
-                        summary.weightStatus === 'exact'
+                        actualSummary.weightStatus === 'exact'
                           ? 'status-Submitted'
-                          : summary.weightStatus === 'over'
+                          : actualSummary.weightStatus === 'over'
                             ? 'urgency-High'
                             : 'urgency-Medium'
                       }`}
                     >
-                      Total Weight: {summary.totalAllocatedWeight}% / 100%
+                      Total Weight: {actualSummary.totalAllocatedWeight}% / 100%
                     </span>
                     <span className="badge badge-mono tag-slate">
-                      {summary.currentAveragePercent !== null
-                        ? `Current Avg: ${summary.currentAveragePercent}%`
-                        : 'No scores entered yet'}
+                      {actualSummary.currentAveragePercent !== null &&
+                      actualSummary.rawAveragePercent !== null
+                        ? `Actual: ${actualSummary.currentAveragePercent.toFixed(1)}% (${
+                            percentToLetterAndGpa(actualSummary.rawAveragePercent, gpaScale).letter
+                          })`
+                        : 'Actual: No graded items'}
                     </span>
+                    {hasWhatIfActive &&
+                      simulatedSummary &&
+                      simulatedSummary.currentAveragePercent !== null &&
+                      simulatedSummary.rawAveragePercent !== null && (
+                        <span className="badge badge-mono tag-teal">
+                          What-If: {simulatedSummary.currentAveragePercent.toFixed(1)}% (
+                          {
+                            percentToLetterAndGpa(
+                              simulatedSummary.rawAveragePercent,
+                              gpaScale,
+                            ).letter
+                          }
+                          )
+                        </span>
+                      )}
                   </div>
                 )}
               </div>
 
+              {/* Target Grade / What-If Bar */}
+              {targetRequirement && (
+                <div
+                  className="callout"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Target size={15} />
+                    <strong>Target Grade Calculator:</strong>
+                    <span>{targetRequirement.message}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <label className="form-label" htmlFor="weights-target-pct">
+                      Goal (%):
+                    </label>
+                    <input
+                      id="weights-target-pct"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      className="input-control"
+                      style={{ width: 68, padding: '3px 7px' }}
+                      value={targetPct}
+                      onChange={(e) =>
+                        setTargetPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))
+                      }
+                    />
+                    <span className="badge badge-mono tag-ochre">
+                      {percentToLetterAndGpa(targetPct, gpaScale).letter}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="db-container">
                 <div className="table-scroll">
-                  <table className="notion-table">
+                  <table className="notion-table notion-table-compact">
                     <thead>
                       <tr>
                         <th>Assessment</th>
                         <th>Kind</th>
-                        <th style={{ textAlign: 'right' }}>Score Weight (%)</th>
-                        <th style={{ textAlign: 'right' }}>Earned Score</th>
-                        <th style={{ textAlign: 'right' }}>Weighted Contribution</th>
+                        <th style={{ textAlign: 'right' }}>Weight (%)</th>
+                        <th style={{ textAlign: 'right' }}>Actual Score / Max</th>
+                        <th style={{ textAlign: 'right' }}>What-If Score</th>
+                        <th style={{ textAlign: 'right' }}>Weighted Pts</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {subAssignments.length === 0 && subExams.length === 0 ? (
+                      {draftAssignmentsForSubject.length === 0 &&
+                      draftExamsForSubject.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="empty-state">
+                          <td colSpan={6} className="empty-state">
                             No assignments, tests, or exams linked to this subject yet.
                           </td>
                         </tr>
                       ) : (
                         <>
-                          {subAssignments.map((a) => {
+                          {draftAssignmentsForSubject.map((a) => {
+                            const draft = asgDrafts[a.id];
+                            const effectiveScore =
+                              draft?.whatIfScore !== null && draft?.whatIfScore !== undefined
+                                ? draft.whatIfScore
+                                : a.earnedScore;
                             const contrib =
-                              a.earnedScore !== null && a.maxScore > 0
-                                ? ((a.earnedScore / a.maxScore) * a.scoreWeight).toFixed(1)
+                              effectiveScore !== null && a.maxScore > 0
+                                ? (
+                                    Math.round(
+                                      (effectiveScore / a.maxScore) * a.scoreWeight * 100,
+                                    ) / 100
+                                  ).toFixed(2)
                                 : '—';
+
                             return (
                               <tr key={a.id}>
-                                <td style={{ fontWeight: 500 }}>{a.title}</td>
+                                <td className="cell-wrap-title">{a.title}</td>
                                 <td>
                                   <span className="badge status-Not-Started">
                                     Assignment ({a.workType})
                                   </span>
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
                                     type="number"
                                     min={0}
                                     max={100}
                                     step={0.5}
-                                    className="inline-number-input"
+                                    aria-label={`Weight for ${a.title}`}
+                                    className="inline-number-input inline-num-compact"
                                     value={a.scoreWeight}
-                                    onChange={(e) =>
-                                      onUpdateAssignment(a.id, {
-                                        scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                      })
-                                    }
+                                    onChange={(e) => {
+                                      setConfirmOver100(false);
+                                      setAsgDrafts((prev) => ({
+                                        ...prev,
+                                        [a.id]: {
+                                          ...prev[a.id],
+                                          scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                        },
+                                      }));
+                                    }}
                                   />
                                   %
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
                                     type="number"
                                     min={0}
-                                    max={a.maxScore}
                                     step={0.5}
                                     placeholder="—"
-                                    className="inline-number-input"
+                                    aria-label={`Actual score for ${a.title}`}
+                                    className="inline-number-input inline-num-compact"
                                     value={a.earnedScore ?? ''}
                                     onChange={(e) =>
-                                      onUpdateAssignment(a.id, {
-                                        earnedScore:
-                                          e.target.value === ''
-                                            ? null
-                                            : Math.max(0, Number(e.target.value)),
-                                      })
+                                      setAsgDrafts((prev) => ({
+                                        ...prev,
+                                        [a.id]: {
+                                          ...prev[a.id],
+                                          earnedScore:
+                                            e.target.value === ''
+                                              ? null
+                                              : Math.max(0, Number(e.target.value)),
+                                        },
+                                      }))
                                     }
                                   />
-                                  /{a.maxScore}
+                                  /
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    aria-label={`Max score for ${a.title}`}
+                                    className="inline-number-input inline-num-max"
+                                    value={a.maxScore}
+                                    onChange={(e) =>
+                                      setAsgDrafts((prev) => ({
+                                        ...prev,
+                                        [a.id]: {
+                                          ...prev[a.id],
+                                          maxScore: Math.max(1, Number(e.target.value) || 100),
+                                        },
+                                      }))
+                                    }
+                                  />
+                                </td>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={0.5}
+                                    placeholder="Simulate"
+                                    aria-label={`What-If score for ${a.title}`}
+                                    className="inline-number-input"
+                                    style={{ width: 70 }}
+                                    value={draft?.whatIfScore ?? ''}
+                                    onChange={(e) =>
+                                      setAsgDrafts((prev) => ({
+                                        ...prev,
+                                        [a.id]: {
+                                          ...prev[a.id],
+                                          whatIfScore:
+                                            e.target.value === ''
+                                              ? null
+                                              : Math.max(0, Number(e.target.value)),
+                                        },
+                                      }))
+                                    }
+                                  />
                                 </td>
                                 <td
                                   style={{
                                     textAlign: 'right',
                                     fontFamily: 'var(--font-mono)',
-                                    fontSize: 12.5,
+                                    fontSize: 12,
+                                    whiteSpace: 'nowrap',
                                   }}
                                 >
                                   {contrib !== '—' ? `${contrib} / ${a.scoreWeight}%` : '—'}
@@ -1295,58 +1993,121 @@ export const WeightsManagerModal: React.FC<{
                               </tr>
                             );
                           })}
-                          {subExams.map((ex) => {
+
+                          {draftExamsForSubject.map((ex) => {
+                            const draft = examDrafts[ex.id];
+                            const effectiveScore =
+                              draft?.whatIfScore !== null && draft?.whatIfScore !== undefined
+                                ? draft.whatIfScore
+                                : ex.earnedScore;
                             const contrib =
-                              ex.earnedScore !== null && ex.maxScore > 0
-                                ? ((ex.earnedScore / ex.maxScore) * ex.scoreWeight).toFixed(1)
+                              effectiveScore !== null && ex.maxScore > 0
+                                ? (
+                                    Math.round(
+                                      (effectiveScore / ex.maxScore) * ex.scoreWeight * 100,
+                                    ) / 100
+                                  ).toFixed(2)
                                 : '—';
+
                             return (
                               <tr key={ex.id}>
-                                <td style={{ fontWeight: 500 }}>{ex.title}</td>
+                                <td className="cell-wrap-title">{ex.title}</td>
                                 <td>
                                   <span className="badge tag-amber">{ex.examType}</span>
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
                                     type="number"
                                     min={0}
                                     max={100}
                                     step={0.5}
-                                    className="inline-number-input"
+                                    aria-label={`Weight for ${ex.title}`}
+                                    className="inline-number-input inline-num-compact"
                                     value={ex.scoreWeight}
-                                    onChange={(e) =>
-                                      onUpdateExam(ex.id, {
-                                        scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                      })
-                                    }
+                                    onChange={(e) => {
+                                      setConfirmOver100(false);
+                                      setExamDrafts((prev) => ({
+                                        ...prev,
+                                        [ex.id]: {
+                                          ...prev[ex.id],
+                                          scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                        },
+                                      }));
+                                    }}
                                   />
                                   %
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
                                     type="number"
                                     min={0}
-                                    max={ex.maxScore}
                                     step={0.5}
                                     placeholder="—"
-                                    className="inline-number-input"
+                                    aria-label={`Actual score for ${ex.title}`}
+                                    className="inline-number-input inline-num-compact"
                                     value={ex.earnedScore ?? ''}
                                     onChange={(e) =>
-                                      onUpdateExam(ex.id, {
-                                        earnedScore:
-                                          e.target.value === ''
-                                            ? null
-                                            : Math.max(0, Number(e.target.value)),
-                                      })
+                                      setExamDrafts((prev) => ({
+                                        ...prev,
+                                        [ex.id]: {
+                                          ...prev[ex.id],
+                                          earnedScore:
+                                            e.target.value === ''
+                                              ? null
+                                              : Math.max(0, Number(e.target.value)),
+                                        },
+                                      }))
                                     }
                                   />
-                                  /{ex.maxScore}
+                                  /
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    aria-label={`Max score for ${ex.title}`}
+                                    className="inline-number-input inline-num-max"
+                                    value={ex.maxScore}
+                                    onChange={(e) =>
+                                      setExamDrafts((prev) => ({
+                                        ...prev,
+                                        [ex.id]: {
+                                          ...prev[ex.id],
+                                          maxScore: Math.max(1, Number(e.target.value) || 100),
+                                        },
+                                      }))
+                                    }
+                                  />
+                                </td>
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={0.5}
+                                    placeholder="Simulate"
+                                    aria-label={`What-If score for ${ex.title}`}
+                                    className="inline-number-input"
+                                    style={{ width: 70 }}
+                                    value={draft?.whatIfScore ?? ''}
+                                    onChange={(e) =>
+                                      setExamDrafts((prev) => ({
+                                        ...prev,
+                                        [ex.id]: {
+                                          ...prev[ex.id],
+                                          whatIfScore:
+                                            e.target.value === ''
+                                              ? null
+                                              : Math.max(0, Number(e.target.value)),
+                                        },
+                                      }))
+                                    }
+                                  />
                                 </td>
                                 <td
                                   style={{
                                     textAlign: 'right',
                                     fontFamily: 'var(--font-mono)',
-                                    fontSize: 12.5,
+                                    fontSize: 12,
+                                    whiteSpace: 'nowrap',
                                   }}
                                 >
                                   {contrib !== '—' ? `${contrib} / ${ex.scoreWeight}%` : '—'}
@@ -1360,36 +2121,98 @@ export const WeightsManagerModal: React.FC<{
                   </table>
                 </div>
               </div>
+
+              {/* Over-100% Course Weight Guard */}
+              {overAllocatedSubjects.length > 0 && (
+                <div
+                  id="weights-over-100-warning"
+                  role="alert"
+                  className="callout callout-danger"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                >
+                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <AlertTriangle size={14} /> Total Course Weight Exceeds 100%
+                  </strong>
+                  <div>
+                    {overAllocatedSubjects
+                      .map((item) => `${item.code}: ${item.total}%`)
+                      .join(' · ')}{' '}
+                    — Saving is blocked until weights total &le; 100% or you explicitly confirm below.
+                  </div>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      id="confirm-over-100-weights"
+                      type="checkbox"
+                      checked={confirmOver100}
+                      onChange={(e) => setConfirmOver100(e.target.checked)}
+                    />
+                    Confirm saving course weights exceeding 100% (extra credit allowed)
+                  </label>
+                </div>
+              )}
             </>
           )}
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
           </button>
+          {subjects.length > 0 && (
+            <button
+              type="button"
+              id="btn-save-weights-modal"
+              className="btn btn-primary"
+              disabled={overAllocatedSubjects.length > 0 && !confirmOver100}
+              onClick={handleSave}
+            >
+              Save Weights & Scores
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 };
 
-/* 8. Workspace Settings & JSON Backup Modal */
+/* 7. Workspace Settings, Multi-Semester Manager, GPA Scale & JSON Backup Modal */
 export const BackupSettingsModal: React.FC<{
   state: AcademicState;
-  onUpdateHeader: (semesterTitle: string, studentName: string) => void;
-  onImportState: (newState: AcademicState) => void;
+  onUpdateWorkspaceMeta: (
+    studentName: string,
+    activeSemesterTitle: string,
+    gpaScale: GpaScale,
+  ) => void;
+  onAddSemester: (title: string) => void;
+  onSwitchSemester: (semesterId: string) => void;
+  onDeleteSemester: (semesterId: string) => void;
+  onLoadSampleSemester: () => void;
+  onImportState: (rawState: unknown) => void;
   onClearAll: () => void;
   onClose: () => void;
 }> = ({
   state,
-  onUpdateHeader,
+  onUpdateWorkspaceMeta,
+  onAddSemester,
+  onSwitchSemester,
+  onDeleteSemester,
+  onLoadSampleSemester,
   onImportState,
   onClearAll,
   onClose,
 }) => {
   const [semesterTitle, setSemesterTitle] = useState(state.semesterTitle);
   const [studentName, setStudentName] = useState(state.studentName);
+  const [gpaScale, setGpaScale] = useState<GpaScale>(state.gpaScale);
+  const [newTermTitle, setNewTermTitle] = useState('');
   const [feedback, setFeedback] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
 
@@ -1416,27 +2239,45 @@ export const BackupSettingsModal: React.FC<{
         return;
       }
       onImportState(parsed);
-      setSemesterTitle(parsed.semesterTitle || 'Academic Workspace');
-      setStudentName(parsed.studentName || 'My Study Desk');
       setFeedback('Workspace restored from JSON backup!');
     } catch {
       setFeedback('Could not parse JSON backup file.');
     }
   };
 
+  const handleCreateTerm = () => {
+    const trimmed = newTermTitle.trim();
+    if (!trimmed) return;
+    onAddSemester(trimmed);
+    setSemesterTitle(trimmed);
+    setNewTermTitle('');
+    setFeedback(`Created and switched to "${trimmed}".`);
+  };
+
   const handleSaveSettings = () => {
-    onUpdateHeader(
-      semesterTitle.trim() || 'Academic Workspace',
+    onUpdateWorkspaceMeta(
       studentName.trim() || 'My Study Desk',
+      semesterTitle.trim() || 'Fall 2026',
+      gpaScale,
     );
     onClose();
   };
 
+  const cutoffs = getGpaCutoffs(gpaScale);
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel modal-wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 className="modal-title">Workspace Settings & JSON Backup</h3>
+          <h3 id="settings-modal-title" className="modal-title">
+            Workspace Settings, Semesters, GPA Scale & Backup
+          </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
           </button>
@@ -1445,8 +2286,11 @@ export const BackupSettingsModal: React.FC<{
         <div className="modal-body">
           <div className="form-grid">
             <div className="form-field">
-              <label className="form-label">Workspace Name</label>
+              <label className="form-label" htmlFor="settings-workspace-name">
+                Workspace Name
+              </label>
               <input
+                id="settings-workspace-name"
                 className="input-control"
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
@@ -1454,8 +2298,11 @@ export const BackupSettingsModal: React.FC<{
             </div>
 
             <div className="form-field">
-              <label className="form-label">Current Semester Label</label>
+              <label className="form-label" htmlFor="settings-semester-label">
+                Active Semester Title
+              </label>
               <input
+                id="settings-semester-label"
                 className="input-control"
                 value={semesterTitle}
                 onChange={(e) => setSemesterTitle(e.target.value)}
@@ -1463,6 +2310,55 @@ export const BackupSettingsModal: React.FC<{
             </div>
           </div>
 
+          {/* GPA Scale Configuration */}
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <strong>GPA Scale & Standard Letter-Grade Cutoffs</strong>
+              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
+                <button
+                  type="button"
+                  id="settings-gpa-4-0"
+                  className={`segmented-tab ${gpaScale === '4.0' ? 'active' : ''}`}
+                  onClick={() => setGpaScale('4.0')}
+                >
+                  4.0 Scale (A = 4.0)
+                </button>
+                <button
+                  type="button"
+                  id="settings-gpa-4-3"
+                  className={`segmented-tab ${gpaScale === '4.3' ? 'active' : ''}`}
+                  onClick={() => setGpaScale('4.3')}
+                >
+                  4.3 Scale (A+ = 4.3)
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11.5 }}>
+              {cutoffs.map((c) => (
+                <span key={c.letter} className="badge badge-mono status-Not-Started">
+                  {c.letter}: &ge;{c.minPercent}% ({c.points.toFixed(1)})
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Multi-Semester Archive & Switcher */}
           <div
             style={{
               borderTop: '1px solid var(--border-subtle)',
@@ -1472,10 +2368,94 @@ export const BackupSettingsModal: React.FC<{
               gap: 10,
             }}
           >
-            <strong>Local Browser Storage & Portable JSON Backup</strong>
+            <strong>Semesters & Archive ({state.semesters.length})</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {state.semesters.map((sem: SemesterTerm) => {
+                const isActive = sem.id === state.activeSemesterId;
+                return (
+                  <div
+                    key={sem.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '7px 10px',
+                      borderRadius: 6,
+                      border: '1px solid var(--border-subtle)',
+                      background: isActive ? 'var(--accent-primary-soft)' : 'var(--bg-subtle)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <strong>{sem.title}</strong>
+                      <span className="badge badge-mono status-Not-Started">
+                        {sem.subjects.length} courses
+                      </span>
+                      {isActive && <span className="badge status-Submitted">Active</span>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {!isActive && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            onSwitchSemester(sem.id);
+                            setSemesterTitle(sem.title);
+                          }}
+                        >
+                          Switch
+                        </button>
+                      )}
+                      {state.semesters.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`Delete ${sem.title}`}
+                          onClick={() => onDeleteSemester(sem.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="new-semester-title-input"
+                className="input-control"
+                style={{ flex: 1 }}
+                placeholder="New term name (e.g. Spring 2027)"
+                value={newTermTitle}
+                onChange={(e) => setNewTermTitle(e.target.value)}
+              />
+              <button
+                type="button"
+                id="btn-create-semester"
+                className="btn"
+                onClick={handleCreateTerm}
+              >
+                <Plus size={13} /> Add Semester
+              </button>
+            </div>
+          </div>
+
+          {/* Demo Onboarding & Portable JSON Backup */}
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <strong>Sample Demo Mode & Portable JSON Backup</strong>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              All data saves automatically in your browser&rsquo;s <code>localStorage</code>. Export
-              a JSON snapshot anytime to back up or move across laptops and tablets.
+              All data saves automatically in your browser&rsquo;s <code>localStorage</code>. Load a
+              sample semester to explore GPA & What-If tools, or export/import JSON backups.
             </div>
 
             <input
@@ -1487,6 +2467,17 @@ export const BackupSettingsModal: React.FC<{
             />
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                id="btn-settings-load-sample"
+                className="btn"
+                onClick={() => {
+                  onLoadSampleSemester();
+                  setFeedback('Loaded sample semester courses, schedule, assessments, and internships.');
+                }}
+              >
+                <Sparkles size={14} /> Load Sample Semester
+              </button>
               <button type="button" className="btn" onClick={handleExportJSON}>
                 <Download size={14} /> Export JSON Backup
               </button>
@@ -1499,10 +2490,11 @@ export const BackupSettingsModal: React.FC<{
               </button>
               <button
                 type="button"
+                id="btn-settings-clear-all"
                 className="btn btn-danger"
                 onClick={() => {
                   onClearAll();
-                  setFeedback('Cleared workspace to start empty.');
+                  setFeedback('Cleared workspace to an empty slate.');
                 }}
               >
                 <Trash2 size={14} /> Clear All Data

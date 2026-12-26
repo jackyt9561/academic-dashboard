@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type React from 'react';
 import {
   BookOpen,
+  CalendarPlus,
   Download,
   FileDown,
   Menu,
@@ -11,7 +12,7 @@ import {
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
-import type { NavTab } from '../types';
+import type { NavTab, SemesterTerm } from '../types';
 
 export interface SidebarNavItem {
   id: NavTab;
@@ -22,7 +23,8 @@ export interface SidebarNavItem {
 
 export interface SidebarShellProps {
   studentName: string;
-  semesterTitle: string;
+  semesters: SemesterTerm[];
+  activeSemesterId: string;
   navItems: SidebarNavItem[];
   activeTab: NavTab;
   collapsed: boolean;
@@ -31,11 +33,14 @@ export interface SidebarShellProps {
   onToggleCollapsed: () => void;
   onSetCollapsed: (collapsed: boolean) => void;
   onSelectTab: (tab: NavTab) => void;
+  onSwitchSemester: (semesterId: string) => void;
+  onPromptNewSemester: () => void;
   onAddSubject: () => void;
   onAddAssignment: () => void;
   onAddExam: () => void;
   onAddActivity: () => void;
   onOpenWeightsManager: () => void;
+  onExportIcs: () => void;
   onExportPdf: () => void;
   onQuickExportJson: () => void;
   onOpenSettings: () => void;
@@ -57,7 +62,8 @@ interface DragSession {
 
 export function SidebarShell({
   studentName,
-  semesterTitle,
+  semesters,
+  activeSemesterId,
   navItems,
   activeTab,
   collapsed,
@@ -66,11 +72,14 @@ export function SidebarShell({
   onToggleCollapsed,
   onSetCollapsed,
   onSelectTab,
+  onSwitchSemester,
+  onPromptNewSemester,
   onAddSubject,
   onAddAssignment,
   onAddExam,
   onAddActivity,
   onOpenWeightsManager,
+  onExportIcs,
   onExportPdf,
   onQuickExportJson,
   onOpenSettings,
@@ -212,7 +221,31 @@ export function SidebarShell({
             </div>
             <div className="brand-meta">
               <div className="brand-title">{studentName}</div>
-              <div className="brand-subtitle">{semesterTitle}</div>
+              <div className="semester-switcher-inline">
+                <select
+                  id="sidebar-semester-select"
+                  aria-label="Active semester"
+                  className="semester-select-compact"
+                  value={activeSemesterId}
+                  onChange={(e) => onSwitchSemester(e.target.value)}
+                >
+                  {semesters.map((sem) => (
+                    <option key={sem.id} value={sem.id}>
+                      {sem.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  id="btn-sidebar-new-semester"
+                  className="semester-add-mini"
+                  title="Add new semester"
+                  aria-label="Add new semester"
+                  onClick={onPromptNewSemester}
+                >
+                  <Plus size={11} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -310,6 +343,17 @@ export function SidebarShell({
             <button
               type="button"
               className="nav-item"
+              id="btn-sidebar-export-ics"
+              onClick={onExportIcs}
+            >
+              <span className="nav-item-left">
+                <CalendarPlus size={14} />
+                <span>Export .ics Calendar</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
               id="btn-export-pdf"
               disabled={isExportingPdf}
               onClick={onExportPdf}
@@ -340,7 +384,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Settings size={14} />
-                <span>Workspace & Backup</span>
+                <span>Workspace & Semesters</span>
               </span>
             </button>
             <button

@@ -22,6 +22,15 @@ interface InternshipsTrackerProps {
 const PIPELINE_STAGES: InternshipStage[] = ['Saved', 'Applied', 'OA', 'Interview', 'Offer'];
 const ALL_STAGES: InternshipStage[] = [...PIPELINE_STAGES, 'Archived'];
 
+const STAGE_DISPLAY_LABELS: Record<InternshipStage, string> = {
+  Saved: 'Saved',
+  Applied: 'Applied',
+  OA: 'Online Assessment (OA)',
+  Interview: 'Interview',
+  Offer: 'Offer',
+  Archived: 'Archived',
+};
+
 export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
   internships,
   onAddInternship,
@@ -57,7 +66,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
             placeholder="Search company or role..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 195 }}
+            style={{ width: 190 }}
           />
 
           <div className="segmented-tabs" role="tablist" aria-label="Internship tracker view">
@@ -101,7 +110,12 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
             return (
               <div key={stage} className="kanban-col">
                 <div className="kanban-col-header">
-                  <span className={`badge status-${stage}`}>{stage}</span>
+                  <span
+                    className={`badge status-${stage}`}
+                    title={STAGE_DISPLAY_LABELS[stage]}
+                  >
+                    {STAGE_DISPLAY_LABELS[stage]}
+                  </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span className="badge-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                       {items.length}
@@ -110,7 +124,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                       type="button"
                       className="btn btn-ghost btn-sm"
                       style={{ padding: '2px 5px' }}
-                      aria-label={`Add application in ${stage}`}
+                      aria-label={`Add application in ${STAGE_DISPLAY_LABELS[stage]}`}
                       onClick={() => onAddInternship(stage)}
                     >
                       <Plus size={12} />
@@ -183,7 +197,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                       >
                         {ALL_STAGES.map((st) => (
                           <option key={st} value={st}>
-                            {st}
+                            {STAGE_DISPLAY_LABELS[st]}
                           </option>
                         ))}
                       </select>
@@ -218,7 +232,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
       ) : (
         <div className="db-container">
           <div className="table-scroll">
-            <table className="notion-table">
+            <table className="notion-table notion-table-compact">
               <thead>
                 <tr>
                   <th>Company</th>
@@ -229,7 +243,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                   <th>Applied On</th>
                   <th>Notes</th>
                   <th>Link</th>
-                  <th style={{ width: 68 }}></th>
+                  <th style={{ width: 58 }}></th>
                 </tr>
               </thead>
               <tbody>
@@ -243,7 +257,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                   filtered.map((item) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.company}</td>
-                      <td>{item.role}</td>
+                      <td className="cell-wrap-title">{item.role}</td>
                       <td>{item.location}</td>
                       <td>
                         <select
@@ -256,7 +270,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                         >
                           {ALL_STAGES.map((st) => (
                             <option key={st} value={st}>
-                              {st}
+                              {STAGE_DISPLAY_LABELS[st]}
                             </option>
                           ))}
                         </select>
@@ -265,9 +279,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                       <td style={{ whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
                         {formatShortDate(item.appliedDate)}
                       </td>
-                      <td style={{ maxWidth: 260, color: 'var(--text-secondary)' }}>
-                        {item.notes || '—'}
-                      </td>
+                      <td className="cell-wrap-notes">{item.notes || '—'}</td>
                       <td>
                         {item.link ? (
                           <a
@@ -283,17 +295,19 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                         )}
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 2 }}>
+                        <div className="row-actions-compact">
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
+                            aria-label={`Edit ${item.company}`}
                             onClick={() => onEditInternship(item)}
                           >
                             <Pencil size={13} />
                           </button>
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
+                            aria-label={`Delete ${item.company}`}
                             onClick={() => onDeleteInternship(item.id)}
                           >
                             <Trash2 size={13} />

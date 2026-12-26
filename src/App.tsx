@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Briefcase,
   CalendarClock,
   CalendarDays,
+  CalendarPlus,
   ClipboardList,
   FileDown,
   GraduationCap,
@@ -11,29 +13,41 @@ import {
   Loader2,
   Plus,
   SlidersHorizontal,
+  Sparkles,
+  Trash2,
 } from 'lucide-react';
 import type {
   AcademicState,
   ActivityItem,
   AssignmentItem,
   ExamItem,
+  GpaScale,
   InternshipApplication,
   InternshipStage,
   NavTab,
+  SemesterTerm,
   Subject,
   TimetableSlot,
 } from './types';
 import {
+  buildDemoInternships,
+  buildDemoSemesterTerm,
+  buildEmptySemesterTerm,
   buildInitialAcademicState,
   stripLegacySeedPlaceholders,
 } from './data/seedData';
 import {
+  computeCumulativeGpa,
   computeSubjectGradeSummary,
+  computeTermGpaMetrics,
   computeTimeRemaining,
   createId,
+  normalizeAcademicState,
+  pluralize,
+  syncActiveSemesterMirrors,
   toISODateOffset,
-  validateImportedState,
 } from './utils/academicMath';
+import { downloadSemesterIcs } from './utils/exportIcs';
 import { exportWholePageToPdf } from './utils/exportPdf';
 import { SidebarShell, type SidebarNavItem } from './components/SidebarShell';
 import { TimetableSection } from './components/TimetableSection';
@@ -67,25 +81,24 @@ const COLOR_CYCLE: Subject['colorTag'][] = [
 ];
 
 function loadSavedState(): AcademicState {
+  const fallback = buildInitialAcademicState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (validateImportedState(parsed)) {
-        if (localStorage.getItem(PLACEHOLDERS_PURGED_KEY) !== 'true') {
-          const cleaned = stripLegacySeedPlaceholders(parsed);
-          localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-          return cleaned;
-        }
-        return parsed;
+      let normalized = normalizeAcademicState(parsed, fallback);
+      if (localStorage.getItem(PLACEHOLDERS_PURGED_KEY) !== 'true') {
+        normalized = stripLegacySeedPlaceholders(normalized);
+        localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
       }
+      return normalized;
     }
     localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
   } catch {
     // ignore corrupt storage
   }
-  return buildInitialAcademicState();
+  return fallback;
 }
 
 export function App() {
@@ -104,6 +117,10 @@ export function App() {
   });
   const [now, setNow] = useState(() => new Date());
 
+  // Quick inline new-semester prompt banner state
+  const [newSemPromptOpen, setNewSemPromptOpen] = useState(false);
+  const [newSemNameDraft, setNewSemNameDraft] = useState('');
+
   // Modal states
   const [subjectModal, setSubjectModal] = useState<{
     open: boolean;
@@ -119,8 +136,9 @@ export function App() {
   }>({ open: false, editing: null });
   const [activityModal, setActivityModal] = useState<{
     open: boolean;
+    editing: ActivityItem | null;
     defaultDate?: string;
-  }>({ open: false });
+  }>({ open: false, editing: null });
   const [internshipModal, setInternshipModal] = useState<{
     open: boolean;
     editing: InternshipApplication | null;
@@ -158,7 +176,27 @@ export function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Metrics for summary callouts
+  const activeSemester = useMemo<SemesterTerm>(() => {
+    return (
+      state.semesters.find((s) => s.id === state.activeSemesterId) || state.semesters[0]
+    );
+  }, [state.semesters, state.activeSemesterId]);
+
+  const updateActiveSemester = (
+    updater: (term: SemesterTerm) => SemesterTerm,
+  ) => {
+    setState((prev) => {
+      const updatedSemesters = prev.semesters.map((sem) =>
+        sem.id === prev.activeSemesterId ? updater(sem) : sem,
+      );
+      return syncActiveSemesterMirrors({
+        ...prev,
+        semesters: updatedSemesters,
+      });
+    });
+  };
+
+  // Metrics for summary callouts (Credit-Weighted Avg %, Term GPA, and Cumulative GPA)
   const overviewStats = useMemo(() => {
     const openAssignments = state.assignments.filter((a) => a.status !== 'Submitted');
     const dueWithin7Days = openAssignments.filter((a) => {
@@ -172,17 +210,15 @@ export function App() {
     const subSummaries = state.subjects.map((s) =>
       computeSubjectGradeSummary(s, state.assignments, state.exams),
     );
-    const gradedSubs = subSummaries.filter((s) => s.currentAveragePercent !== null);
-    const overallAvg =
-      gradedSubs.length > 0
-        ? Math.round(
-            (gradedSubs.reduce((acc, s) => acc + (s.currentAveragePercent || 0), 0) /
-              gradedSubs.length) *
-              10,
-          ) / 10
-        : null;
-
     const exact100Count = subSummaries.filter((s) => s.weightStatus === 'exact').length;
+
+    const termMetrics = computeTermGpaMetrics(
+      state.subjects,
+      state.assignments,
+      state.exams,
+      state.gpaScale,
+    );
+    const cumulativeMetrics = computeCumulativeGpa(state.semesters, state.gpaScale);
 
     const activeInternships = state.internships.filter(
       (i) => i.stage !== 'Archived' && i.stage !== 'Saved',
@@ -191,23 +227,137 @@ export function App() {
       (i) => i.stage === 'Interview' || i.stage === 'Offer',
     ).length;
 
+    // Due-Date Calendar badge count: all upcoming/open dated items (assignments + exams + activities)
+    const openDatedCalendarItemsCount =
+      openAssignments.filter((a) => Boolean(a.pushDate)).length +
+      upcomingExams.filter((e) => Boolean(e.date)).length +
+      state.activities.filter((act) => !act.completed && Boolean(act.date)).length;
+
     return {
       openAssignmentsCount: openAssignments.length,
       dueWithin7Days,
       upcomingExamsCount: upcomingExams.length,
       nextExam,
-      overallAvg,
       exact100Count,
+      termMetrics,
+      cumulativeMetrics,
       activeInternships,
       interviewOrOffer,
+      openDatedCalendarItemsCount,
     };
   }, [state, now]);
 
-  /* State mutators */
+  const isActiveSemesterEmpty =
+    state.subjects.length === 0 &&
+    state.timetable.length === 0 &&
+    state.assignments.length === 0 &&
+    state.exams.length === 0 &&
+    state.activities.length === 0;
+
+  const hasDemoItems =
+    Boolean(activeSemester?.isDemo) ||
+    state.subjects.some((s) => s.id.startsWith('demo-')) ||
+    state.internships.some((i) => i.id.startsWith('demo-'));
+
+  /* Multi-Semester Actions */
+  const handleSwitchSemester = (semesterId: string) => {
+    setState((prev) =>
+      syncActiveSemesterMirrors({
+        ...prev,
+        activeSemesterId: semesterId,
+      }),
+    );
+  };
+
+  const handleAddSemester = (title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const newTerm = buildEmptySemesterTerm(createId('sem'), trimmed);
+    setState((prev) =>
+      syncActiveSemesterMirrors({
+        ...prev,
+        activeSemesterId: newTerm.id,
+        semesters: [...prev.semesters, newTerm],
+      }),
+    );
+  };
+
+  const handleDeleteSemester = (semesterId: string) => {
+    setState((prev) => {
+      if (prev.semesters.length <= 1) return prev;
+      const remaining = prev.semesters.filter((s) => s.id !== semesterId);
+      const nextActiveId =
+        prev.activeSemesterId === semesterId ? remaining[0].id : prev.activeSemesterId;
+      return syncActiveSemesterMirrors({
+        ...prev,
+        activeSemesterId: nextActiveId,
+        semesters: remaining,
+      });
+    });
+  };
+
+  const handleToggleGpaScale = (nextScale: GpaScale) => {
+    setState((prev) => ({ ...prev, gpaScale: nextScale }));
+  };
+
+  /* Load & Clear Sample Semester (Onboarding & Portfolio Mode) */
+  const handleLoadSampleSemester = () => {
+    setState((prev) => {
+      const currentTerm =
+        prev.semesters.find((s) => s.id === prev.activeSemesterId) || prev.semesters[0];
+      const currentIsEmpty =
+        currentTerm.subjects.length === 0 &&
+        currentTerm.assignments.length === 0 &&
+        currentTerm.exams.length === 0 &&
+        currentTerm.timetable.length === 0;
+
+      const demoTerm = buildDemoSemesterTerm(
+        currentIsEmpty ? currentTerm.id : createId('sem-demo'),
+        currentIsEmpty ? currentTerm.title : 'Fall 2026 (Sample)',
+      );
+
+      const updatedSemesters = currentIsEmpty
+        ? prev.semesters.map((s) => (s.id === currentTerm.id ? demoTerm : s))
+        : [...prev.semesters, demoTerm];
+
+      const nonDemoInternships = prev.internships.filter(
+        (i) => !i.id.startsWith('demo-'),
+      );
+
+      return syncActiveSemesterMirrors({
+        ...prev,
+        activeSemesterId: demoTerm.id,
+        semesters: updatedSemesters,
+        internships: [...nonDemoInternships, ...buildDemoInternships()],
+      });
+    });
+  };
+
+  const handleClearSampleData = () => {
+    setState((prev) => {
+      const cleanedSemesters = prev.semesters.map((sem) => ({
+        ...sem,
+        isDemo: false,
+        title: sem.title.replace(/\s*\(Sample\)$/i, '') || 'Fall 2026',
+        subjects: sem.subjects.filter((s) => !s.id.startsWith('demo-')),
+        timetable: sem.timetable.filter((t) => !t.id.startsWith('demo-')),
+        assignments: sem.assignments.filter((a) => !a.id.startsWith('demo-')),
+        exams: sem.exams.filter((e) => !e.id.startsWith('demo-')),
+        activities: sem.activities.filter((act) => !act.id.startsWith('demo-')),
+      }));
+      return syncActiveSemesterMirrors({
+        ...prev,
+        semesters: cleanedSemesters,
+        internships: prev.internships.filter((i) => !i.id.startsWith('demo-')),
+      });
+    });
+  };
+
+  /* State mutators scoped to active semester */
   const handleDeleteSlot = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      timetable: prev.timetable.filter((s) => s.id !== id),
+    updateActiveSemester((term) => ({
+      ...term,
+      timetable: term.timetable.filter((s) => s.id !== id),
     }));
   };
 
@@ -231,26 +381,23 @@ export function App() {
         name: slot.courseTitle || slot.courseCode,
         instructor: slot.instructor || 'TBA',
         credits: 3,
-        semester: 'Sem 1',
+        semester: state.semesterTitle,
         colorTag: COLOR_CYCLE[state.subjects.length % COLOR_CYCLE.length],
       },
     });
   };
 
-  const handleSaveSubject = (
-    subject: Subject,
-    slots: TimetableSlot[],
-  ) => {
-    setState((prev) => {
-      const existingSubject = prev.subjects.find((s) => s.id === subject.id);
+  const handleSaveSubject = (subject: Subject, slots: TimetableSlot[]) => {
+    updateActiveSemester((term) => {
+      const existingSubject = term.subjects.find((s) => s.id === subject.id);
       const oldCodeLower = existingSubject?.code.toLowerCase();
       const newCodeLower = subject.code.toLowerCase();
 
       const updatedSubjects = existingSubject
-        ? prev.subjects.map((s) => (s.id === subject.id ? subject : s))
-        : [...prev.subjects, subject];
+        ? term.subjects.map((s) => (s.id === subject.id ? subject : s))
+        : [...term.subjects, subject];
 
-      const otherTimetableSlots = prev.timetable.filter((t) => {
+      const otherTimetableSlots = term.timetable.filter((t) => {
         if (t.subjectId === subject.id) return false;
         const codeLower = t.courseCode.toLowerCase();
         if (
@@ -263,21 +410,30 @@ export function App() {
       });
 
       return {
-        ...prev,
+        ...term,
         subjects: updatedSubjects,
         timetable: [...otherTimetableSlots, ...slots],
       };
     });
   };
 
+  const handleUpdateSubjectTarget = (subjectId: string, targetGrade: number) => {
+    updateActiveSemester((term) => ({
+      ...term,
+      subjects: term.subjects.map((s) =>
+        s.id === subjectId ? { ...s, targetGrade } : s,
+      ),
+    }));
+  };
+
   const handleDeleteSubject = (id: string) => {
-    setState((prev) => {
-      const target = prev.subjects.find((s) => s.id === id);
+    updateActiveSemester((term) => {
+      const target = term.subjects.find((s) => s.id === id);
       const targetCodeLower = target?.code.toLowerCase();
       return {
-        ...prev,
-        subjects: prev.subjects.filter((s) => s.id !== id),
-        timetable: prev.timetable.filter(
+        ...term,
+        subjects: term.subjects.filter((s) => s.id !== id),
+        timetable: term.timetable.filter(
           (t) =>
             t.subjectId !== id &&
             !(
@@ -286,78 +442,118 @@ export function App() {
               t.courseCode.toLowerCase() === targetCodeLower
             ),
         ),
-        assignments: prev.assignments.filter((a) => a.subjectId !== id),
-        exams: prev.exams.filter((e) => e.subjectId !== id),
+        assignments: term.assignments.filter((a) => a.subjectId !== id),
+        exams: term.exams.filter((e) => e.subjectId !== id),
       };
     });
   };
 
   const handleSaveAssignment = (item: AssignmentItem, isEdit: boolean) => {
-    setState((prev) => ({
-      ...prev,
+    updateActiveSemester((term) => ({
+      ...term,
       assignments: isEdit
-        ? prev.assignments.map((a) => (a.id === item.id ? item : a))
-        : [...prev.assignments, item],
+        ? term.assignments.map((a) => (a.id === item.id ? item : a))
+        : [...term.assignments, item],
     }));
   };
 
   const handleUpdateAssignment = (id: string, patch: Partial<AssignmentItem>) => {
-    setState((prev) => ({
-      ...prev,
-      assignments: prev.assignments.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    updateActiveSemester((term) => ({
+      ...term,
+      assignments: term.assignments.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     }));
   };
 
   const handleDeleteAssignment = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      assignments: prev.assignments.filter((a) => a.id !== id),
+    updateActiveSemester((term) => ({
+      ...term,
+      assignments: term.assignments.filter((a) => a.id !== id),
     }));
   };
 
   const handleSaveExam = (exam: ExamItem, isEdit: boolean) => {
-    setState((prev) => ({
-      ...prev,
+    updateActiveSemester((term) => ({
+      ...term,
       exams: isEdit
-        ? prev.exams.map((e) => (e.id === exam.id ? exam : e))
-        : [...prev.exams, exam],
+        ? term.exams.map((e) => (e.id === exam.id ? exam : e))
+        : [...term.exams, exam],
     }));
   };
 
   const handleUpdateExam = (id: string, patch: Partial<ExamItem>) => {
-    setState((prev) => ({
-      ...prev,
-      exams: prev.exams.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+    updateActiveSemester((term) => ({
+      ...term,
+      exams: term.exams.map((e) => (e.id === id ? { ...e, ...patch } : e)),
     }));
   };
 
   const handleDeleteExam = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      exams: prev.exams.filter((e) => e.id !== id),
+    updateActiveSemester((term) => ({
+      ...term,
+      exams: term.exams.filter((e) => e.id !== id),
     }));
   };
 
-  const handleAddActivity = (item: ActivityItem) => {
-    setState((prev) => ({
-      ...prev,
-      activities: [...prev.activities, item],
+  const handleSaveWeightsBatch = (
+    assignmentPatches: Array<{
+      id: string;
+      scoreWeight: number;
+      earnedScore: number | null;
+      maxScore: number;
+    }>,
+    examPatches: Array<{
+      id: string;
+      scoreWeight: number;
+      earnedScore: number | null;
+      maxScore: number;
+    }>,
+    targetPatch?: { subjectId: string; targetGrade: number },
+  ) => {
+    const asgMap = new Map(assignmentPatches.map((p) => [p.id, p]));
+    const exMap = new Map(examPatches.map((p) => [p.id, p]));
+
+    updateActiveSemester((term) => ({
+      ...term,
+      subjects: targetPatch
+        ? term.subjects.map((s) =>
+            s.id === targetPatch.subjectId
+              ? { ...s, targetGrade: targetPatch.targetGrade }
+              : s,
+          )
+        : term.subjects,
+      assignments: term.assignments.map((a) => {
+        const p = asgMap.get(a.id);
+        return p ? { ...a, ...p } : a;
+      }),
+      exams: term.exams.map((ex) => {
+        const p = exMap.get(ex.id);
+        return p ? { ...ex, ...p } : ex;
+      }),
+    }));
+  };
+
+  const handleSaveActivity = (item: ActivityItem, isEdit: boolean) => {
+    updateActiveSemester((term) => ({
+      ...term,
+      activities: isEdit
+        ? term.activities.map((a) => (a.id === item.id ? item : a))
+        : [...term.activities, item],
     }));
   };
 
   const handleToggleActivity = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      activities: prev.activities.map((a) =>
+    updateActiveSemester((term) => ({
+      ...term,
+      activities: term.activities.map((a) =>
         a.id === id ? { ...a, completed: !a.completed } : a,
       ),
     }));
   };
 
   const handleDeleteActivity = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      activities: prev.activities.filter((a) => a.id !== id),
+    updateActiveSemester((term) => ({
+      ...term,
+      activities: term.activities.filter((a) => a.id !== id),
     }));
   };
 
@@ -396,6 +592,17 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportIcs = () => {
+    downloadSemesterIcs({
+      semesterTitle: state.semesterTitle,
+      subjects: state.subjects,
+      timetable: state.timetable,
+      assignments: state.assignments,
+      exams: state.exams,
+      activities: state.activities,
+    });
+  };
+
   const navItems: SidebarNavItem[] = [
     { id: 'overview', label: 'All-in-One Overview', icon: LayoutDashboard },
     {
@@ -426,7 +633,7 @@ export function App() {
       id: 'calendar',
       label: 'Due-Date Calendar',
       icon: CalendarDays,
-      count: state.activities.filter((a) => !a.completed).length,
+      count: overviewStats.openDatedCalendarItemsCount,
     },
     {
       id: 'internships',
@@ -472,7 +679,8 @@ export function App() {
     >
       <SidebarShell
         studentName={state.studentName}
-        semesterTitle={state.semesterTitle}
+        semesters={state.semesters}
+        activeSemesterId={state.activeSemesterId}
         navItems={navItems}
         activeTab={activeTab}
         collapsed={sidebarCollapsed}
@@ -481,11 +689,14 @@ export function App() {
         onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         onSetCollapsed={setSidebarCollapsed}
         onSelectTab={setActiveTab}
+        onSwitchSemester={handleSwitchSemester}
+        onPromptNewSemester={() => setNewSemPromptOpen(true)}
         onAddSubject={() => setSubjectModal({ open: true, editing: null })}
         onAddAssignment={() => setAssignmentModal({ open: true, editing: null })}
         onAddExam={() => setExamModal({ open: true, editing: null })}
-        onAddActivity={() => setActivityModal({ open: true })}
+        onAddActivity={() => setActivityModal({ open: true, editing: null })}
         onOpenWeightsManager={() => setWeightsModal({ open: true })}
+        onExportIcs={handleExportIcs}
         onExportPdf={handleExportPdf}
         onQuickExportJson={handleQuickExportJSON}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -499,11 +710,12 @@ export function App() {
             <div className="breadcrumb">
               <span>{state.studentName}</span>
               <span>/</span>
+              <span>{state.semesterTitle}</span>
+              <span>/</span>
               <strong>{activeNavMeta.label}</strong>
             </div>
           </div>
 
-          {/* Explicit User Action Buttons */}
           <div className="quick-actions-bar">
             <button
               type="button"
@@ -533,7 +745,7 @@ export function App() {
               type="button"
               className="btn btn-sm"
               id="qa-add-activity"
-              onClick={() => setActivityModal({ open: true })}
+              onClick={() => setActivityModal({ open: true, editing: null })}
             >
               <Plus size={13} /> Add Activity
             </button>
@@ -544,6 +756,14 @@ export function App() {
               onClick={() => setWeightsModal({ open: true })}
             >
               <SlidersHorizontal size={13} /> Edit Score Weights
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              id="qa-export-ics"
+              onClick={handleExportIcs}
+            >
+              <CalendarPlus size={13} /> Export .ics
             </button>
             <button
               type="button"
@@ -559,6 +779,96 @@ export function App() {
         </header>
 
         <main ref={pageContainerRef} className="page-container">
+          {/* Quick Inline New Semester Creator */}
+          {newSemPromptOpen && (
+            <div className="onboarding-banner" data-pdf-hide="true">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+                <strong>Create New Semester:</strong>
+                <input
+                  id="inline-new-semester-input"
+                  className="input-control"
+                  placeholder="e.g. Spring 2027"
+                  value={newSemNameDraft}
+                  onChange={(e) => setNewSemNameDraft(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setNewSemPromptOpen(false);
+                    setNewSemNameDraft('');
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  id="btn-confirm-inline-new-semester"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    if (newSemNameDraft.trim()) {
+                      handleAddSemester(newSemNameDraft.trim());
+                      setNewSemNameDraft('');
+                      setNewSemPromptOpen(false);
+                    }
+                  }}
+                >
+                  Create & Switch
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Onboarding / Portfolio Demo Mode Banner */}
+          {isActiveSemesterEmpty ? (
+            <div className="onboarding-banner" id="empty-onboarding-banner" data-pdf-hide="true">
+              <div>
+                <strong>{state.semesterTitle} is ready for your courses.</strong>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  Start adding your own subjects and deadlines, or load a realistic sample semester to explore credit-weighted GPA, What-If simulations, and calendar exports.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  id="btn-load-sample-semester"
+                  className="btn btn-sm"
+                  onClick={handleLoadSampleSemester}
+                >
+                  <Sparkles size={13} /> Load Sample Semester
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setSubjectModal({ open: true, editing: null })}
+                >
+                  <Plus size={13} /> Add First Subject
+                </button>
+              </div>
+            </div>
+          ) : (
+            hasDemoItems && (
+              <div className="onboarding-banner" id="demo-active-banner" data-pdf-hide="true">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={15} />
+                  <span>
+                    Viewing <strong>Sample Semester</strong> data — feel free to edit scores, test What-If targets, or clear sample data anytime.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  id="btn-clear-sample-data"
+                  className="btn btn-sm btn-danger"
+                  onClick={handleClearSampleData}
+                >
+                  <Trash2 size={13} /> Clear Sample Data
+                </button>
+              </div>
+            )
+          )}
+
           <div className="page-header">
             <div>
               <h1 className="page-title">
@@ -566,9 +876,55 @@ export function App() {
               </h1>
               <p className="page-description">
                 {activeTab === 'overview'
-                  ? 'Manage your subjects, weekly class timetable, course weights, assignment push deadlines, exam schedule, and internship pipeline in one place.'
-                  : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} — changes save automatically in your browser.`}
+                  ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline in one place.'
+                  : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle} — changes save automatically in your browser.`}
               </p>
+            </div>
+
+            {/* Multi-Semester Switcher & GPA Scale Controls on Page Header */}
+            <div
+              data-pdf-hide="true"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+            >
+              <select
+                id="header-semester-select"
+                aria-label="Switch active semester"
+                className="select-control"
+                value={state.activeSemesterId}
+                onChange={(e) => handleSwitchSemester(e.target.value)}
+              >
+                {state.semesters.map((sem) => (
+                  <option key={sem.id} value={sem.id}>
+                    Term: {sem.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                id="btn-header-new-semester"
+                className="btn btn-sm"
+                onClick={() => setNewSemPromptOpen(true)}
+              >
+                <Plus size={12} /> New Term
+              </button>
+              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
+                <button
+                  type="button"
+                  id="gpa-scale-4-0"
+                  className={`segmented-tab ${state.gpaScale === '4.0' ? 'active' : ''}`}
+                  onClick={() => handleToggleGpaScale('4.0')}
+                >
+                  4.0 GPA
+                </button>
+                <button
+                  type="button"
+                  id="gpa-scale-4-3"
+                  className={`segmented-tab ${state.gpaScale === '4.3' ? 'active' : ''}`}
+                  onClick={() => handleToggleGpaScale('4.3')}
+                >
+                  4.3 GPA
+                </button>
+              </div>
             </div>
           </div>
 
@@ -586,16 +942,40 @@ export function App() {
                 </div>
               </div>
 
-              <div className="metric-tile">
+              <div className="metric-tile" id="kpi-weighted-avg">
                 <div className="metric-label">
-                  <span>Weighted Grade Avg</span>
+                  <span>Credit-Weighted Avg</span>
                   <BookOpen size={14} />
                 </div>
                 <div className="metric-value">
-                  {overviewStats.overallAvg !== null ? `${overviewStats.overallAvg}%` : '—'}
+                  {overviewStats.termMetrics.creditWeightedAvgPercent !== null
+                    ? `${overviewStats.termMetrics.creditWeightedAvgPercent.toFixed(1)}%`
+                    : '—'}
                 </div>
                 <div className="metric-sub">
-                  {overviewStats.exact100Count}/{state.subjects.length} subjects at 100% weight
+                  {overviewStats.exact100Count}/{state.subjects.length} subjects at 100% weight ·{' '}
+                  {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
+                </div>
+              </div>
+
+              <div className="metric-tile" id="kpi-term-cgpa">
+                <div className="metric-label">
+                  <span>Term GPA & cGPA ({state.gpaScale})</span>
+                  <Award size={14} />
+                </div>
+                <div className="metric-value">
+                  {overviewStats.termMetrics.termGpa !== null
+                    ? `${overviewStats.termMetrics.termGpa.toFixed(2)} (${overviewStats.termMetrics.termLetter})`
+                    : '—'}
+                </div>
+                <div className="metric-sub">
+                  cGPA:{' '}
+                  <strong>
+                    {overviewStats.cumulativeMetrics.cumulativeGpa !== null
+                      ? overviewStats.cumulativeMetrics.cumulativeGpa.toFixed(2)
+                      : '—'}
+                  </strong>{' '}
+                  across {pluralize(state.semesters.length, 'term')}
                 </div>
               </div>
 
@@ -633,8 +1013,10 @@ export function App() {
               timetable={state.timetable}
               assignments={state.assignments}
               exams={state.exams}
+              gpaScale={state.gpaScale}
               onAddSubject={() => setSubjectModal({ open: true, editing: null })}
               onEditSubject={(sub) => setSubjectModal({ open: true, editing: sub })}
+              onUpdateSubjectTarget={handleUpdateSubjectTarget}
               onOpenWeightsManager={(subId) =>
                 setWeightsModal({ open: true, subjectId: subId })
               }
@@ -686,10 +1068,14 @@ export function App() {
               subjects={state.subjects}
               now={now}
               onAddActivityOnDate={(iso) =>
-                setActivityModal({ open: true, defaultDate: iso })
+                setActivityModal({ open: true, editing: null, defaultDate: iso })
+              }
+              onEditActivity={(act) =>
+                setActivityModal({ open: true, editing: act })
               }
               onToggleActivityComplete={handleToggleActivity}
               onDeleteActivity={handleDeleteActivity}
+              onExportIcs={handleExportIcs}
             />
           )}
 
@@ -714,6 +1100,8 @@ export function App() {
         <SubjectModal
           editing={subjectModal.editing}
           initialSlots={editingSubjectSlots}
+          allTimetableSlots={state.timetable}
+          activeSemesterTitle={state.semesterTitle}
           onClose={() => setSubjectModal({ open: false, editing: null })}
           onSave={handleSaveSubject}
           onDelete={handleDeleteSubject}
@@ -724,6 +1112,8 @@ export function App() {
         <AssignmentModal
           editing={assignmentModal.editing}
           subjects={state.subjects}
+          existingAssignments={state.assignments}
+          existingExams={state.exams}
           onClose={() => setAssignmentModal({ open: false, editing: null })}
           onSave={handleSaveAssignment}
         />
@@ -733,6 +1123,8 @@ export function App() {
         <ExamModal
           editing={examModal.editing}
           subjects={state.subjects}
+          existingAssignments={state.assignments}
+          existingExams={state.exams}
           onClose={() => setExamModal({ open: false, editing: null })}
           onSave={handleSaveExam}
         />
@@ -740,9 +1132,10 @@ export function App() {
 
       {activityModal.open && (
         <ActivityModal
+          editing={activityModal.editing}
           defaultDate={activityModal.defaultDate}
-          onClose={() => setActivityModal({ open: false })}
-          onSave={handleAddActivity}
+          onClose={() => setActivityModal({ open: false, editing: null })}
+          onSave={handleSaveActivity}
         />
       )}
 
@@ -761,8 +1154,8 @@ export function App() {
           subjects={state.subjects}
           assignments={state.assignments}
           exams={state.exams}
-          onUpdateAssignment={handleUpdateAssignment}
-          onUpdateExam={handleUpdateExam}
+          gpaScale={state.gpaScale}
+          onSaveBatch={handleSaveWeightsBatch}
           onClose={() => setWeightsModal({ open: false })}
         />
       )}
@@ -770,22 +1163,27 @@ export function App() {
       {settingsOpen && (
         <BackupSettingsModal
           state={state}
-          onUpdateHeader={(semesterTitle, studentName) =>
-            setState((prev) => ({ ...prev, semesterTitle, studentName }))
-          }
-          onImportState={(newState) => setState(newState)}
-          onClearAll={() =>
-            setState({
-              semesterTitle: 'My Academic Semester',
-              studentName: 'My Study Desk',
-              subjects: [],
-              timetable: [],
-              assignments: [],
-              exams: [],
-              activities: [],
-              internships: [],
+          onUpdateWorkspaceMeta={(studentName, activeTitle, gpaScale) =>
+            setState((prev) => {
+              const updatedSemesters = prev.semesters.map((s) =>
+                s.id === prev.activeSemesterId ? { ...s, title: activeTitle } : s,
+              );
+              return syncActiveSemesterMirrors({
+                ...prev,
+                studentName,
+                gpaScale,
+                semesters: updatedSemesters,
+              });
             })
           }
+          onAddSemester={handleAddSemester}
+          onSwitchSemester={handleSwitchSemester}
+          onDeleteSemester={handleDeleteSemester}
+          onLoadSampleSemester={handleLoadSampleSemester}
+          onImportState={(rawState) =>
+            setState((prev) => normalizeAcademicState(rawState, prev))
+          }
+          onClearAll={() => setState(buildInitialAcademicState())}
           onClose={() => setSettingsOpen(false)}
         />
       )}

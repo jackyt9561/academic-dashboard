@@ -93,7 +93,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
               placeholder="Filter assignments or course..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ minWidth: 210 }}
+              style={{ minWidth: 185 }}
             />
 
             <select
@@ -140,25 +140,25 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
           </div>
 
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Tip: Click Weight (%) or Earned Score directly in the table to edit inline.
+            Click Weight or Score / Max directly in the table to edit inline.
           </span>
         </div>
 
         <div className="table-scroll">
-          <table className="notion-table">
+          <table className="notion-table notion-table-compact">
             <thead>
               <tr>
                 <th>Assignment / Project</th>
                 <th>Type</th>
                 <th>Subject</th>
                 <th>Post Date</th>
-                <th>Push Date (Due)</th>
+                <th>Due Date</th>
                 <th>Time Remaining</th>
                 <th>Urgency</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Weight (%)</th>
+                <th style={{ textAlign: 'right' }}>Weight</th>
                 <th style={{ textAlign: 'right' }}>Score</th>
-                <th style={{ width: 68 }}></th>
+                <th style={{ width: 58 }}></th>
               </tr>
             </thead>
             <tbody>
@@ -189,7 +189,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
 
                   return (
                     <tr key={item.id}>
-                      <td style={{ fontWeight: 500, minWidth: 210 }}>{item.title}</td>
+                      <td className="cell-wrap-title">{item.title}</td>
                       <td>
                         <span className="badge status-Not-Started">
                           {item.workType === 'Group' ? <Users size={11} /> : <User size={11} />}
@@ -257,7 +257,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           max={100}
                           step={0.5}
                           aria-label={`Score weight for ${item.title}`}
-                          className="inline-number-input"
+                          className="inline-number-input inline-num-compact"
                           value={item.scoreWeight}
                           onChange={(e) =>
                             onUpdateAssignment(item.id, {
@@ -265,17 +265,16 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             })
                           }
                         />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>%</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <input
                           type="number"
                           min={0}
-                          max={item.maxScore}
                           step={0.5}
                           placeholder="—"
                           aria-label={`Earned score for ${item.title}`}
-                          className="inline-number-input"
+                          className="inline-number-input inline-num-compact"
                           value={item.earnedScore ?? ''}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -284,15 +283,26 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             });
                           }}
                         />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
-                          /{item.maxScore}
-                        </span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>/</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          aria-label={`Max score for ${item.title}`}
+                          className="inline-number-input inline-num-max"
+                          value={item.maxScore}
+                          onChange={(e) =>
+                            onUpdateAssignment(item.id, {
+                              maxScore: Math.max(1, Number(e.target.value) || 100),
+                            })
+                          }
+                        />
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 2 }}>
+                        <div className="row-actions-compact">
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
                             aria-label={`Edit ${item.title}`}
                             onClick={() => onEditAssignment(item)}
                           >
@@ -300,7 +310,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           </button>
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
                             aria-label={`Delete ${item.title}`}
                             onClick={() => onDeleteAssignment(item.id)}
                           >

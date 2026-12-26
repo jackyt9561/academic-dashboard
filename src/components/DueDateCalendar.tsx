@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, CheckSquare, Plus, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  CheckSquare,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import type {
   ActivityItem,
   AssignmentItem,
@@ -7,7 +16,7 @@ import type {
   InternshipApplication,
   Subject,
 } from '../types';
-import { formatShortDate } from '../utils/academicMath';
+import { formatShortDate, prefixWithSubjectCode } from '../utils/academicMath';
 
 interface DueDateCalendarProps {
   assignments: AssignmentItem[];
@@ -17,12 +26,15 @@ interface DueDateCalendarProps {
   subjects: Subject[];
   now: Date;
   onAddActivityOnDate: (isoDate: string) => void;
+  onEditActivity: (activity: ActivityItem) => void;
   onToggleActivityComplete: (id: string) => void;
   onDeleteActivity: (id: string) => void;
+  onExportIcs: () => void;
 }
 
 interface CalendarEntry {
   id: string;
+  rawActivity?: ActivityItem;
   date: string;
   title: string;
   kind: 'assignment' | 'exam' | 'activity' | 'internship';
@@ -45,8 +57,10 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
   subjects,
   now,
   onAddActivityOnDate,
+  onEditActivity,
   onToggleActivityComplete,
   onDeleteActivity,
+  onExportIcs,
 }) => {
   const todayISO = formatISO(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -63,7 +77,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
       list.push({
         id: `asg-${a.id}`,
         date: a.pushDate,
-        title: `${sub ? `${sub.code}: ` : ''}${a.title}`,
+        title: prefixWithSubjectCode(sub?.code, a.title),
         kind: 'assignment',
         badgeClass: a.status === 'Submitted' ? 'status-Submitted' : 'urgency-High',
         meta: `Assignment Due (${a.workType}) · ${a.scoreWeight}% weight`,
@@ -77,7 +91,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
       list.push({
         id: `ex-${ex.id}`,
         date: ex.date,
-        title: `${sub ? `${sub.code} ` : ''}${ex.title}`,
+        title: prefixWithSubjectCode(sub?.code, ex.title),
         kind: 'exam',
         badgeClass: 'tag-amber',
         meta: `${ex.examType} · ${ex.startTime || ''} ${ex.venue ? `@ ${ex.venue}` : ''}`,
@@ -89,6 +103,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
       if (!act.date) continue;
       list.push({
         id: act.id,
+        rawActivity: act,
         date: act.date,
         title: act.title,
         kind: 'activity',
@@ -106,7 +121,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: `${intr.company} — ${intr.role}`,
         kind: 'internship',
         badgeClass: 'tag-slate',
-        meta: `Application Deadline · Stage: ${intr.stage}`,
+        meta: `Application Deadline · Stage: ${intr.stage === 'OA' ? 'Online Assessment (OA)' : intr.stage}`,
         done: intr.stage === 'Offer',
       });
     }
@@ -201,18 +216,28 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
           <CalendarDays size={18} />
           <h2 className="section-title">Deadlines & Activities Calendar</h2>
           <span className="section-subtitle">
-            Assignment push dates, exams, activities & application deadlines (separate from class timetable)
+            Assignment due dates, exams, activities & application deadlines
           </span>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          id="btn-add-activity-calendar"
-          onClick={() => onAddActivityOnDate(selectedISO)}
-        >
-          <Plus size={13} /> Add Activity
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            id="btn-export-ics-calendar"
+            onClick={onExportIcs}
+          >
+            <CalendarPlus size={13} /> Export .ics Calendar
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            id="btn-add-activity-calendar"
+            onClick={() => onAddActivityOnDate(selectedISO)}
+          >
+            <Plus size={13} /> Add Activity
+          </button>
+        </div>
       </div>
 
       <div className="calendar-shell">
@@ -317,6 +342,8 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
               alignItems: 'center',
               justifyContent: 'space-between',
               marginBottom: 8,
+              flexWrap: 'wrap',
+              gap: 8,
             }}
           >
             <strong>Due & Scheduled on {formatShortDate(selectedISO)}</strong>
@@ -347,6 +374,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                     padding: '8px 12px',
                     borderRadius: 6,
                     border: '1px solid var(--border-subtle)',
+                    flexWrap: 'wrap',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -364,8 +392,16 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                     </div>
                   </div>
 
-                  {ev.kind === 'activity' && (
+                  {ev.kind === 'activity' && ev.rawActivity && (
                     <div style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Edit ${ev.title}`}
+                        onClick={() => onEditActivity(ev.rawActivity!)}
+                      >
+                        <Pencil size={12} /> Edit
+                      </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -377,7 +413,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        aria-label="Delete activity"
+                        aria-label={`Delete ${ev.title}`}
                         onClick={() => onDeleteActivity(ev.id)}
                       >
                         <Trash2 size={13} />

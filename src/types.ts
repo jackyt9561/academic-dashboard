@@ -19,9 +19,16 @@ export type ExamType = 'Quiz' | 'Test' | 'Midterm' | 'Final Exam';
 
 export type ExamStatus = 'Upcoming' | 'Studying' | 'Completed';
 
-export type ActivityCategory = 'Club / Society' | 'Workshop' | 'Academic Milestone' | 'Career Event' | 'Personal';
+export type ActivityCategory =
+  | 'Club / Society'
+  | 'Workshop'
+  | 'Academic Milestone'
+  | 'Career Event'
+  | 'Personal';
 
 export type InternshipStage = 'Saved' | 'Applied' | 'OA' | 'Interview' | 'Offer' | 'Archived';
+
+export type GpaScale = '4.0' | '4.3';
 
 export interface Subject {
   id: string;
@@ -31,7 +38,7 @@ export interface Subject {
   credits: number;
   semester: string;
   colorTag: 'sage' | 'amber' | 'slate' | 'terracotta' | 'teal' | 'ochre';
-  targetGrade?: number; // percentage e.g. 85
+  targetGrade?: number; // target percentage e.g. 85
   notes?: string;
 }
 
@@ -54,13 +61,13 @@ export interface AssignmentItem {
   title: string;
   workType: AssignmentWorkType; // Individual | Group
   postDate: string; // YYYY-MM-DD
-  pushDate: string; // YYYY-MM-DD (Official submission due date / deadline)
+  pushDate: string; // YYYY-MM-DD (Official Due Date)
   dueTime?: string; // HH:mm optional, default 23:59
   urgency: UrgencyLevel;
   status: AssignmentStatus;
   scoreWeight: number; // % of subject grade (0 - 100)
   earnedScore: number | null; // out of maxScore
-  maxScore: number; // default 100
+  maxScore: number; // supports custom max points e.g. 20, 50, 100
   notes?: string;
 }
 
@@ -76,7 +83,7 @@ export interface ExamItem {
   status: ExamStatus;
   scoreWeight: number; // % of subject grade (0 - 100)
   earnedScore: number | null;
-  maxScore: number; // default 100
+  maxScore: number; // supports custom max points e.g. 20, 50, 100
   notes?: string;
 }
 
@@ -84,7 +91,7 @@ export interface ActivityItem {
   id: string;
   title: string;
   category: ActivityCategory;
-  date: string; // YYYY-MM-DD (due / event date shown on calendar)
+  date: string; // YYYY-MM-DD
   time?: string;
   location?: string;
   completed: boolean;
@@ -104,13 +111,28 @@ export interface InternshipApplication {
   notes?: string;
 }
 
-export interface AcademicState {
-  semesterTitle: string;
-  studentName: string;
+export interface SemesterTerm {
+  id: string;
+  title: string;
   subjects: Subject[];
   timetable: TimetableSlot[];
   assignments: AssignmentItem[];
   exams: ExamItem[];
   activities: ActivityItem[];
+  isDemo?: boolean;
+}
+
+export interface AcademicState {
+  studentName: string;
+  gpaScale: GpaScale;
+  activeSemesterId: string;
+  semesters: SemesterTerm[];
   internships: InternshipApplication[];
+  // Active-semester convenience mirrors (kept synced for JSON export compatibility):
+  semesterTitle: string;
+  subjects: Subject[];
+  timetable: TimetableSlot[];
+  assignments: AssignmentItem[];
+  exams: ExamItem[];
+  activities: ActivityItem[];
 }

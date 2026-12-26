@@ -4,25 +4,23 @@ A Notion-inspired, static client-side academic study and internship management d
 
 ## Features
 
-- **All-in-One Overview & Collapsible Sidebar**: View everything together on a unified overview or focus on individual database tabs, with a `#B5C99A` book badge and a pill-shaped sidebar edge toggle (click or drag left/right to hide and expand).
-- **Full-Page PDF Reference Export**: Export any view (including the full multi-section All-in-One Overview) into a paginated A4 PDF reference sheet (`Export PDF`).
-- **Subjects Gallery & Integrated Weekly Class Schedule**:
-  - Add or edit a subject along with its weekly class sessions (Lecture, Tutorial, Lab, Seminar), days, start/end times, and venues in a single modal.
-  - Course cards display credits, instructor, weekly schedule & venues, open assignment/exam counts, **current weighted grade average (%)**, and **100% score weight allocation checks**.
-- **Semester Class Timetable**:
-  - Automatically reflects every subject's class time slots and venues in both a weekly grid view (`08:00–20:00`) and a sortable list view. Clicking any class block opens its subject & schedule editor directly.
-- **Assignments & Projects**:
-  - Supports **Individual** and **Group** tags, **Post Date**, **Push Date (Official Submission Deadline)**, live **Time Remaining** countdowns, **Urgency** (`Low`, `Medium`, `High`), **Status**, inline **Score Weight (%)**, and inline **Earned Score**.
-- **Tests & Exams**:
-  - Tracks quizzes, midterms, and final exams with dates, times, venues, countdowns, score weights (%), and earned scores.
-- **Unified Score Weights & Grades Manager**:
-  - Adjust weights and earned scores across all assignments, tests, and exams for any subject in one view while verifying weights sum to `100%`.
-- **Deadlines & Activities Calendar**:
-  - Monthly due-date calendar dedicated to assignment push dates, test/exam dates, campus/academic activities, and internship deadlines (separate from the repeating class timetable).
-- **Internship & Job Application Tracker**:
-  - Switch seamlessly between a **Kanban Pipeline** (`Saved` → `Applied` → `OA` → `Interview` → `Offer`) and a **Table Database** view.
-- **Local Privacy & Portable JSON Backup**:
-  - Everything saves automatically in browser `localStorage` with 1-click **Export JSON** / **Import JSON** backup.
+- **All-in-One Overview & Collapsible Sidebar**: View everything together on a unified overview or focus on individual tabs, with a `#B5C99A` book badge and a pill-shaped sidebar edge toggle (click or drag left/right to hide and expand).
+- **Multi-Semester Switcher & Cumulative GPA (cGPA)**:
+  - Manage multiple terms (e.g., `Fall 2026`, `Spring 2027`) from the sidebar or header switcher.
+  - Toggle between **4.0** and **4.3** GPA scales with standard letter-grade cutoffs, displaying **Credit-Weighted Average (%)**, **Term GPA**, and **Cumulative GPA (cGPA)** across semesters.
+- **One-Click "Load Sample Semester" Onboarding**:
+  - Explore realistic sample courses, schedules, custom-point assessments, and internship cards immediately from an empty workspace, and clear sample data in one click.
+- **Subjects Gallery, Schedule Validation & "What-If" Grade Simulator**:
+  - Add or edit a subject along with its weekly class sessions (`Mon–Sun`), start/end times, and venues, with automatic `endTime <= startTime` validation and overlapping schedule detection.
+  - Each Subject card and the unified **Weights & What-If** modal calculate exact required averages on remaining ungraded weight to hit a target grade and allow simulating hypothetical scores.
+- **Semester Class Timetable (`Mon–Sun`)**:
+  - Reflects every subject's weekly class time slots and venues in Grid (`08:00–21:00`) and List views, automatically packing overlapping sessions side-by-side.
+- **Assignments & Projects / Tests & Exams (Custom Max Points)**:
+  - Supports **Individual** and **Group** tags, **Post Date**, **Due Date**, live **Time Remaining** countdowns, **Urgency**, **Status**, inline **Score Weight (%)** (with `> 100%` over-allocation guard), and custom **Max Points** (e.g., `18/20`, `46/50`, `85/100`).
+- **Deadlines & Activities Calendar + `.ics` Export**:
+  - Monthly due-date calendar for assignment due dates, exams, editable activities, and application deadlines, plus 1-click **Export `.ics` Calendar** for Google Calendar / Apple Calendar.
+- **Full-Page PDF Reference & Portable JSON Backup**:
+  - Export any view into a paginated A4 PDF reference sheet (`Export PDF`), with automatic `localStorage` persistence and 1-click **Export / Import JSON** backups.
 
 ## Local Development
 

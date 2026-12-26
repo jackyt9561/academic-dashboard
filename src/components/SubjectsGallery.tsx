@@ -8,17 +8,31 @@ import {
   Plus,
   SlidersHorizontal,
   Pencil,
+  Target,
 } from 'lucide-react';
-import type { AssignmentItem, ExamItem, Subject, TimetableSlot } from '../types';
-import { computeSubjectGradeSummary } from '../utils/academicMath';
+import type {
+  AssignmentItem,
+  ExamItem,
+  GpaScale,
+  Subject,
+  TimetableSlot,
+} from '../types';
+import {
+  computeSubjectGradeSummary,
+  computeTargetGradeRequirement,
+  percentToLetterAndGpa,
+  pluralize,
+} from '../utils/academicMath';
 
 interface SubjectsGalleryProps {
   subjects: Subject[];
   timetable: TimetableSlot[];
   assignments: AssignmentItem[];
   exams: ExamItem[];
+  gpaScale: GpaScale;
   onAddSubject: () => void;
   onEditSubject: (subject: Subject) => void;
+  onUpdateSubjectTarget: (subjectId: string, targetGrade: number) => void;
   onOpenWeightsManager: (subjectId: string) => void;
 }
 
@@ -27,10 +41,14 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
   timetable,
   assignments,
   exams,
+  gpaScale,
   onAddSubject,
   onEditSubject,
+  onUpdateSubjectTarget,
   onOpenWeightsManager,
 }) => {
+  const totalCredits = subjects.reduce((acc, s) => acc + (s.credits || 0), 0);
+
   return (
     <section className="section-block" id="subjects-gallery-section">
       <div className="section-header">
@@ -38,7 +56,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
           <BookOpen size={18} />
           <h2 className="section-title">Subjects Gallery</h2>
           <span className="badge badge-mono tag-ochre">
-            {subjects.reduce((acc, s) => acc + (s.credits || 0), 0)} credits
+            {pluralize(totalCredits, 'credit')}
           </span>
         </div>
 
@@ -60,6 +78,14 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
         <div className="subject-gallery">
           {subjects.map((sub) => {
             const summary = computeSubjectGradeSummary(sub, assignments, exams);
+            const letterInfo =
+              summary.rawAveragePercent !== null
+                ? percentToLetterAndGpa(summary.rawAveragePercent, gpaScale)
+                : null;
+            const targetPct = sub.targetGrade ?? 85;
+            const targetLetter = percentToLetterAndGpa(targetPct, gpaScale);
+            const targetReq = computeTargetGradeRequirement(summary, targetPct);
+
             const pendingTasks = assignments.filter(
               (a) => a.subjectId === sub.id && a.status !== 'Submitted',
             ).length;
@@ -79,6 +105,18 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                     {sub.code}
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {letterInfo && (
+                      <span
+                        className="badge badge-mono"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.72)',
+                          color: '#1e1d1a',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {letterInfo.letter} · {letterInfo.points.toFixed(1)}
+                      </span>
+                    )}
                     <span style={{ fontSize: 11.5, fontWeight: 500 }}>{sub.credits} cr</span>
                     <button
                       type="button"
@@ -152,11 +190,18 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                       gap: 6,
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Current Progress</span>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        fontSize: 12,
+                      }}
+                    >
+                      <span style={{ color: 'var(--text-secondary)' }}>Current Grade</span>
                       <strong style={{ fontFamily: 'var(--font-mono)' }}>
                         {summary.currentAveragePercent !== null
-                          ? `${summary.currentAveragePercent}% avg (${summary.weightedEarnedPoints}/${summary.gradedWeight} pts)`
+                          ? `${summary.currentAveragePercent.toFixed(1)}% (${summary.weightedEarnedPoints}/${summary.gradedWeight} pts)`
                           : 'No graded items yet'}
                       </strong>
                     </div>
@@ -218,8 +263,81 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                         style={{ padding: '2px 6px', fontSize: 11.5 }}
                         onClick={() => onOpenWeightsManager(sub.id)}
                       >
-                        <SlidersHorizontal size={11} /> Edit Weights
+                        <SlidersHorizontal size={11} /> Weights & What-If
                       </button>
+                    </div>
+
+                    {/* Inline What-If / Target Grade Calculator */}
+                    <div
+                      style={{
+                        borderTop: '1px dashed var(--border-subtle)',
+                        paddingTop: 6,
+                        marginTop: 2,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            color: 'var(--text-secondary)',
+                            fontWeight: 500,
+                          }}
+                        >
+                          <Target size={11} /> Target ({targetLetter.letter}):
+                        </span>
+                        <label
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            fontFamily: 'var(--font-mono)',
+                          }}
+                        >
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            aria-label={`Target percentage for ${sub.code}`}
+                            className="inline-number-input"
+                            style={{ width: 46, padding: '1px 4px', fontSize: 11.5 }}
+                            value={targetPct}
+                            onChange={(e) =>
+                              onUpdateSubjectTarget(
+                                sub.id,
+                                Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                              )
+                            }
+                          />
+                          <span>%</span>
+                        </label>
+                      </div>
+                      <div
+                        style={{
+                          color:
+                            targetReq.status === 'unreachable'
+                              ? 'var(--danger-text)'
+                              : targetReq.status === 'clinched'
+                                ? 'var(--success-text)'
+                                : 'var(--text-muted)',
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {targetReq.message}
+                      </div>
                     </div>
                   </div>
 
@@ -237,8 +355,8 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                   )}
 
                   <div className="subject-stats-row">
-                    <span>{pendingTasks} open assignments</span>
-                    <span>{upcomingExams} upcoming exams</span>
+                    <span>{pluralize(pendingTasks, 'open assignment')}</span>
+                    <span>{pluralize(upcomingExams, 'upcoming exam')}</span>
                   </div>
                 </div>
               </article>

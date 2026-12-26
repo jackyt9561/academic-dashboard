@@ -75,12 +75,12 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
             </select>
           </div>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Score weights sync directly with each Subject&rsquo;s 100% assessment breakdown.
+            Supports custom max points (e.g. 18/20 or 45/50) and syncs with Subject weights.
           </span>
         </div>
 
         <div className="table-scroll">
-          <table className="notion-table">
+          <table className="notion-table notion-table-compact">
             <thead>
               <tr>
                 <th>Assessment Title</th>
@@ -90,9 +90,9 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                 <th>Venue</th>
                 <th>Countdown</th>
                 <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Weight (%)</th>
+                <th style={{ textAlign: 'right' }}>Weight</th>
                 <th style={{ textAlign: 'right' }}>Score</th>
-                <th style={{ width: 68 }}></th>
+                <th style={{ width: 58 }}></th>
               </tr>
             </thead>
             <tbody>
@@ -123,7 +123,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
 
                   return (
                     <tr key={ex.id}>
-                      <td style={{ fontWeight: 500 }}>{ex.title}</td>
+                      <td className="cell-wrap-title">{ex.title}</td>
                       <td>
                         <span className="badge tag-slate">{ex.examType}</span>
                       </td>
@@ -178,7 +178,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                           max={100}
                           step={0.5}
                           aria-label={`Score weight for ${ex.title}`}
-                          className="inline-number-input"
+                          className="inline-number-input inline-num-compact"
                           value={ex.scoreWeight}
                           onChange={(e) =>
                             onUpdateExam(ex.id, {
@@ -186,17 +186,16 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             })
                           }
                         />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>%</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>%</span>
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <input
                           type="number"
                           min={0}
-                          max={ex.maxScore}
                           step={0.5}
                           placeholder="—"
                           aria-label={`Earned score for ${ex.title}`}
-                          className="inline-number-input"
+                          className="inline-number-input inline-num-compact"
                           value={ex.earnedScore ?? ''}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -205,15 +204,26 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             });
                           }}
                         />
-                        <span style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
-                          /{ex.maxScore}
-                        </span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>/</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          aria-label={`Max score for ${ex.title}`}
+                          className="inline-number-input inline-num-max"
+                          value={ex.maxScore}
+                          onChange={(e) =>
+                            onUpdateExam(ex.id, {
+                              maxScore: Math.max(1, Number(e.target.value) || 100),
+                            })
+                          }
+                        />
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 2 }}>
+                        <div className="row-actions-compact">
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
                             aria-label={`Edit ${ex.title}`}
                             onClick={() => onEditExam(ex)}
                           >
@@ -221,7 +231,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                           </button>
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            className="btn btn-ghost btn-sm icon-only-btn"
                             aria-label={`Delete ${ex.title}`}
                             onClick={() => onDeleteExam(ex.id)}
                           >
