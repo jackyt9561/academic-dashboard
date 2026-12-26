@@ -19,8 +19,11 @@ A Notion-inspired, static client-side academic study and internship management d
   - Supports **Individual** and **Group** tags, **Post Date**, **Due Date**, live **Time Remaining** countdowns, **Urgency**, **Status**, inline **Score Weight (%)** (with `> 100%` over-allocation guard), and custom **Max Points** (e.g., `18/20`, `46/50`, `85/100`).
 - **Deadlines & Activities Calendar + `.ics` Export**:
   - Monthly due-date calendar for assignment due dates, exams, editable activities, and application deadlines, plus 1-click **Export `.ics` Calendar** for Google Calendar / Apple Calendar.
+- **Google Account Cloud Sync Across Devices**:
+  - Sign in with Google (`Sign in with Google`) to sync your semesters, subjects, timetable, grades, activities, and internship tracker in real time across your MacBook, Windows Desktop, and any browser under private per-owner Firestore security rules.
+  - Includes 1-click **Load 2627 S1 Planner** and **Load Sample Semester** presets alongside portable **Export / Import JSON** backups.
 - **Full-Page PDF Reference & Portable JSON Backup**:
-  - Export any view into a paginated A4 PDF reference sheet (`Export PDF`), with automatic `localStorage` persistence and 1-click **Export / Import JSON** backups.
+  - Export any view into a paginated A4 PDF reference sheet (`Export PDF`), with real-time account sync and 1-click **Export / Import JSON** backups.
 
 ## Local Development
 

@@ -3,16 +3,28 @@ import type React from 'react';
 import {
   BookOpen,
   CalendarPlus,
+  CheckCircle2,
   Download,
   FileDown,
+  LogIn,
+  LogOut,
   Menu,
   Moon,
   Plus,
+  RefreshCw,
   Settings,
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
 import type { NavTab, SemesterTerm } from '../types';
+
+export type SyncStatus = 'loading' | 'signed_out' | 'synced' | 'saving' | 'error';
+
+export interface AccountSummary {
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+}
 
 export interface SidebarNavItem {
   id: NavTab;
@@ -30,6 +42,10 @@ export interface SidebarShellProps {
   collapsed: boolean;
   theme: 'light' | 'dark';
   isExportingPdf: boolean;
+  account: AccountSummary | null;
+  syncStatus: SyncStatus;
+  onSignInGoogle: () => void;
+  onSignOutGoogle: () => void;
   onToggleCollapsed: () => void;
   onSetCollapsed: (collapsed: boolean) => void;
   onSelectTab: (tab: NavTab) => void;
@@ -69,6 +85,10 @@ export function SidebarShell({
   collapsed,
   theme,
   isExportingPdf,
+  account,
+  syncStatus,
+  onSignInGoogle,
+  onSignOutGoogle,
   onToggleCollapsed,
   onSetCollapsed,
   onSelectTab,
@@ -340,6 +360,97 @@ export function SidebarShell({
           </div>
 
           <div className="sidebar-footer">
+            <div className="account-sync-card" id="sidebar-account-card">
+              {account ? (
+                <>
+                  <div className="account-user-row">
+                    <span className="account-avatar" aria-hidden="true">
+                      {account.photoURL ? (
+                        <img
+                          src={account.photoURL}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        (account.displayName || account.email || 'U')
+                          .charAt(0)
+                          .toUpperCase()
+                      )}
+                    </span>
+                    <div className="account-user-meta">
+                      <div className="account-user-name">
+                        {account.displayName || 'Google Account'}
+                      </div>
+                      <div className="account-user-sub">
+                        {account.email || 'Signed in'}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                    }}
+                  >
+                    <span
+                      className={`sync-pill ${
+                        syncStatus === 'saving'
+                          ? 'saving'
+                          : syncStatus === 'synced'
+                            ? 'synced'
+                            : ''
+                      }`}
+                    >
+                      {syncStatus === 'saving' ? (
+                        <RefreshCw size={11} />
+                      ) : (
+                        <CheckCircle2 size={11} />
+                      )}
+                      <span>
+                        {syncStatus === 'saving'
+                          ? 'Saving...'
+                          : syncStatus === 'error'
+                            ? 'Sync Error'
+                            : 'Synced'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      id="btn-sidebar-google-signout"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '3px 7px', fontSize: 11.5 }}
+                      onClick={onSignOutGoogle}
+                    >
+                      <LogOut size={12} /> Sign Out
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--text-secondary)',
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    Sign in to sync your courses & deadlines across devices.
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-sidebar-google-signin"
+                    className="btn btn-sm btn-primary"
+                    style={{ width: '100%', justifyContent: 'center' }}
+                    onClick={onSignInGoogle}
+                  >
+                    <LogIn size={13} /> Sign in with Google
+                  </button>
+                </>
+              )}
+            </div>
+
             <button
               type="button"
               className="nav-item"

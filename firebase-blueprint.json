@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Academic Workspace",
+      "description": "Per-user synced academic planner state containing semesters, courses, timetable slots, assignments, exams, activities, and internship applications.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID who owns this workspace document.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Display name of the student workspace.",
+          "maxLength": 120
+        },
+        "gpaScale": {
+          "type": "string",
+          "description": "Configured GPA calculation scale ('4.0' or '4.3').",
+          "maxLength": 10,
+          "pattern": "^(4[.]0|4[.]3)$"
+        },
+        "activeSemesterId": {
+          "type": "string",
+          "description": "Identifier of the currently selected semester term.",
+          "maxLength": 120
+        },
+        "semesterTitle": {
+          "type": "string",
+          "description": "Display title of the currently active semester term.",
+          "maxLength": 120
+        },
+        "semesters": {
+          "type": "array",
+          "description": "Ordered list of semester terms (1 to 40 terms) with subjects, timetable, assignments, exams, and activities."
+        },
+        "internships": {
+          "type": "array",
+          "description": "Tracked internship and job applications across all stages (0 to 300 entries)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Server timestamp when the workspace was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Server timestamp when the workspace was most recently updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "studentName",
+        "gpaScale",
+        "activeSemesterId",
+        "semesterTitle",
+        "semesters",
+        "internships",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{userId}": {
+      "schema": "Workspace",
+      "description": "Private academic workspace document keyed by the authenticated user's UID."
+    }
+  }
+}

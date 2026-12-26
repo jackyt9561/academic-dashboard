@@ -6,16 +6,22 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarPlus,
+  CheckCircle2,
   ClipboardList,
+  ExternalLink,
   FileDown,
   GraduationCap,
   LayoutDashboard,
   Loader2,
+  LogIn,
+  LogOut,
   Plus,
+  RefreshCw,
   SlidersHorizontal,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import type { Timestamp } from 'firebase/firestore';
 import type {
   AcademicState,
   ActivityItem,
@@ -37,6 +43,10 @@ import {
   stripLegacySeedPlaceholders,
 } from './data/seedData';
 import {
+  buildNotion2627S1Internships,
+  buildNotion2627S1SemesterTerm,
+} from './data/notion2627s1Data';
+import {
   computeCumulativeGpa,
   computeSubjectGradeSummary,
   computeTermGpaMetrics,
@@ -49,7 +59,23 @@ import {
 } from './utils/academicMath';
 import { downloadSemesterIcs } from './utils/exportIcs';
 import { exportWholePageToPdf } from './utils/exportPdf';
-import { SidebarShell, type SidebarNavItem } from './components/SidebarShell';
+import {
+  auth,
+  ensureLocalhostNotLoopbackIp,
+  getStandaloneBrowserUrl,
+  isEmbeddedPreviewIframe,
+  readUserWorkspaceOnce,
+  signInWithGooglePopup,
+  signOutGoogleAccount,
+  subscribeAuthAndWorkspace,
+  writeUserWorkspace,
+} from './firebase';
+import {
+  SidebarShell,
+  type AccountSummary,
+  type SidebarNavItem,
+  type SyncStatus,
+} from './components/SidebarShell';
 import { TimetableSection } from './components/TimetableSection';
 import { SubjectsGallery } from './components/SubjectsGallery';
 import { AssignmentsDatabase } from './components/AssignmentsDatabase';
@@ -66,10 +92,9 @@ import {
   WeightsManagerModal,
 } from './components/Modals';
 
-const STORAGE_KEY = 'studydesk_academic_state_v1';
+const LEGACY_STORAGE_KEY = 'studydesk_academic_state_v1';
 const THEME_KEY = 'studydesk_theme';
 const SIDEBAR_COLLAPSED_KEY = 'studydesk_sidebar_collapsed';
-const PLACEHOLDERS_PURGED_KEY = 'studydesk_placeholders_purged_v1';
 
 const COLOR_CYCLE: Subject['colorTag'][] = [
   'sage',
@@ -80,40 +105,71 @@ const COLOR_CYCLE: Subject['colorTag'][] = [
   'ochre',
 ];
 
-function loadSavedState(): AcademicState {
-  const fallback = buildInitialAcademicState();
+function hasNonEmptyWorkspaceContent(candidate: AcademicState): boolean {
+  if (candidate.internships.length > 0) return true;
+  return candidate.semesters.some(
+    (sem) =>
+      sem.subjects.length > 0 ||
+      sem.timetable.length > 0 ||
+      sem.assignments.length > 0 ||
+      sem.exams.length > 0 ||
+      sem.activities.length > 0,
+  );
+}
+
+function readLegacyLocalSnapshotForMigration(): AcademicState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      let normalized = normalizeAcademicState(parsed, fallback);
-      if (localStorage.getItem(PLACEHOLDERS_PURGED_KEY) !== 'true') {
-        normalized = stripLegacySeedPlaceholders(normalized);
-        localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-      }
-      return normalized;
-    }
-    localStorage.setItem(PLACEHOLDERS_PURGED_KEY, 'true');
+    const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const fallback = buildInitialAcademicState();
+    const normalized = stripLegacySeedPlaceholders(
+      normalizeAcademicState(parsed, fallback),
+    );
+    return hasNonEmptyWorkspaceContent(normalized) ? normalized : null;
   } catch {
-    // ignore corrupt storage
+    return null;
   }
-  return fallback;
 }
 
 export function App() {
-  const [state, setState] = useState<AcademicState>(loadSavedState);
+  const [state, setState] = useState<AcademicState>(() => buildInitialAcademicState());
+  const stateRef = useRef<AcademicState>(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const [account, setAccount] = useState<AccountSummary | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('loading');
+  const [authBanner, setAuthBanner] = useState<{
+    message: string;
+    showExternalLink: boolean;
+  } | null>(null);
+  const workspaceCreatedAtRef = useRef<Timestamp | null>(null);
+  const pendingSaveUpdaterRef = useRef<
+    ((baseState: AcademicState) => AcademicState) | null
+  >(null);
+  const legacyMigrationRef = useRef<AcademicState | null>(null);
+
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-    if (saved === 'true') return true;
-    if (saved === 'false') return false;
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // ignore preference read error
+    }
     return typeof window !== 'undefined' ? window.innerWidth <= 900 : false;
   });
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const pageContainerRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    try {
+      return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
   });
   const [now, setNow] = useState(() => new Date());
 
@@ -150,24 +206,114 @@ export function App() {
   }>({ open: false });
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Normalize 127.0.0.1 -> localhost and subscribe to Google Auth + real-time synced workspace
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota error
+    if (ensureLocalhostNotLoopbackIp()) {
+      return;
     }
-  }, [state]);
+
+    legacyMigrationRef.current = readLegacyLocalSnapshotForMigration();
+
+    const unsubscribe = subscribeAuthAndWorkspace({
+      onAuthResolved: (user) => {
+        if (!user) {
+          setAccount(null);
+          setSyncStatus('signed_out');
+          workspaceCreatedAtRef.current = null;
+          setState(buildInitialAcademicState());
+          return;
+        }
+        setAccount({
+          displayName: user.displayName,
+          email: user.email,
+          photoURL: user.photoURL,
+        });
+        setAuthBanner(null);
+      },
+      onWorkspaceSnapshot: (docData, exists, createdAt) => {
+        const currentUser = auth.currentUser;
+        if (!currentUser) return;
+
+        if (exists && docData) {
+          workspaceCreatedAtRef.current = createdAt;
+          const normalized = normalizeAcademicState(
+            docData,
+            buildInitialAcademicState(),
+          );
+          setState(normalized);
+          setSyncStatus('synced');
+          return;
+        }
+
+        // First sign-in for this Google Account with no existing workspace doc yet
+        workspaceCreatedAtRef.current = null;
+        if (pendingSaveUpdaterRef.current) {
+          return;
+        }
+
+        if (legacyMigrationRef.current) {
+          const migrated = legacyMigrationRef.current;
+          legacyMigrationRef.current = null;
+          setState(migrated);
+          setSyncStatus('saving');
+          writeUserWorkspace(currentUser.uid, migrated, null)
+            .then(() => {
+              try {
+                window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+              } catch {
+                // ignore
+              }
+              setSyncStatus('synced');
+            })
+            .catch((err) => {
+              setSyncStatus('error');
+              setAuthBanner({
+                message:
+                  err instanceof Error
+                    ? err.message
+                    : 'Could not save initial workspace.',
+                showExternalLink: false,
+              });
+            });
+          return;
+        }
+
+        const freshInitial = buildInitialAcademicState();
+        const firstName = currentUser.displayName?.trim().split(/\s+/)[0];
+        const personalizedState: AcademicState = firstName
+          ? { ...freshInitial, studentName: `${firstName}'s StudyDesk` }
+          : freshInitial;
+        setState(personalizedState);
+        setSyncStatus('synced');
+      },
+      onSyncError: (errInfo) => {
+        setSyncStatus('error');
+        setAuthBanner({
+          message: `Sync permission or connection issue (${errInfo.operationType} on ${errInfo.path}): ${errInfo.error}`,
+          showExternalLink: false,
+        });
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore preference write error
+    }
   }, [theme]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
     } catch {
-      // ignore storage error
+      // ignore preference write error
     }
   }, [sidebarCollapsed]);
 
@@ -175,6 +321,93 @@ export function App() {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const handleSignInGoogle = async () => {
+    const outcome = await signInWithGooglePopup();
+    if (!outcome.user && outcome.message) {
+      setAuthBanner({
+        message: outcome.message,
+        showExternalLink: outcome.needsExternalBrowserLink,
+      });
+    } else if (outcome.user) {
+      setAuthBanner(null);
+    }
+  };
+
+  const handleSignOutGoogle = async () => {
+    await signOutGoogleAccount();
+    setAuthBanner(null);
+  };
+
+  // Deferred Sign-In on Save: prompts Google Sign-In when unauthenticated, then writes to user's synced workspace
+  const commitWorkspaceChange = async (
+    computeNext: (prev: AcademicState) => AcademicState,
+  ) => {
+    let currentUser = auth.currentUser;
+
+    if (!currentUser) {
+      pendingSaveUpdaterRef.current = computeNext;
+      const outcome = await signInWithGooglePopup();
+      if (!outcome.user) {
+        pendingSaveUpdaterRef.current = null;
+        setAuthBanner({
+          message:
+            outcome.message ||
+            'Sign in with Google to save and sync your changes across devices.',
+          showExternalLink: outcome.needsExternalBrowserLink,
+        });
+        return;
+      }
+      currentUser = outcome.user;
+
+      try {
+        setSyncStatus('saving');
+        const existing = await readUserWorkspaceOnce(currentUser.uid);
+        const baseState =
+          existing.exists && existing.data
+            ? normalizeAcademicState(existing.data, buildInitialAcademicState())
+            : legacyMigrationRef.current || stateRef.current;
+        const nextState = computeNext(baseState);
+        pendingSaveUpdaterRef.current = null;
+        legacyMigrationRef.current = null;
+        setState(nextState);
+        const existingCreated =
+          existing.data?.createdAt && 'toMillis' in existing.data.createdAt
+            ? (existing.data.createdAt as Timestamp)
+            : null;
+        await writeUserWorkspace(currentUser.uid, nextState, existingCreated);
+        setSyncStatus('synced');
+        setAuthBanner(null);
+      } catch (err) {
+        pendingSaveUpdaterRef.current = null;
+        setSyncStatus('error');
+        setAuthBanner({
+          message: err instanceof Error ? err.message : 'Could not save changes.',
+          showExternalLink: false,
+        });
+      }
+      return;
+    }
+
+    const nextState = computeNext(stateRef.current);
+    setState(nextState);
+    setSyncStatus('saving');
+    try {
+      await writeUserWorkspace(
+        currentUser.uid,
+        nextState,
+        workspaceCreatedAtRef.current,
+      );
+      setSyncStatus('synced');
+      setAuthBanner(null);
+    } catch (err) {
+      setSyncStatus('error');
+      setAuthBanner({
+        message: err instanceof Error ? err.message : 'Could not save changes.',
+        showExternalLink: false,
+      });
+    }
+  };
 
   const activeSemester = useMemo<SemesterTerm>(() => {
     return (
@@ -185,7 +418,7 @@ export function App() {
   const updateActiveSemester = (
     updater: (term: SemesterTerm) => SemesterTerm,
   ) => {
-    setState((prev) => {
+    void commitWorkspaceChange((prev) => {
       const updatedSemesters = prev.semesters.map((sem) =>
         sem.id === prev.activeSemesterId ? updater(sem) : sem,
       );
@@ -227,7 +460,6 @@ export function App() {
       (i) => i.stage === 'Interview' || i.stage === 'Offer',
     ).length;
 
-    // Due-Date Calendar badge count: all upcoming/open dated items (assignments + exams + activities)
     const openDatedCalendarItemsCount =
       openAssignments.filter((a) => Boolean(a.pushDate)).length +
       upcomingExams.filter((e) => Boolean(e.date)).length +
@@ -261,7 +493,16 @@ export function App() {
 
   /* Multi-Semester Actions */
   const handleSwitchSemester = (semesterId: string) => {
-    setState((prev) =>
+    if (!auth.currentUser) {
+      setState((prev) =>
+        syncActiveSemesterMirrors({
+          ...prev,
+          activeSemesterId: semesterId,
+        }),
+      );
+      return;
+    }
+    void commitWorkspaceChange((prev) =>
       syncActiveSemesterMirrors({
         ...prev,
         activeSemesterId: semesterId,
@@ -273,7 +514,7 @@ export function App() {
     const trimmed = title.trim();
     if (!trimmed) return;
     const newTerm = buildEmptySemesterTerm(createId('sem'), trimmed);
-    setState((prev) =>
+    void commitWorkspaceChange((prev) =>
       syncActiveSemesterMirrors({
         ...prev,
         activeSemesterId: newTerm.id,
@@ -283,7 +524,7 @@ export function App() {
   };
 
   const handleDeleteSemester = (semesterId: string) => {
-    setState((prev) => {
+    void commitWorkspaceChange((prev) => {
       if (prev.semesters.length <= 1) return prev;
       const remaining = prev.semesters.filter((s) => s.id !== semesterId);
       const nextActiveId =
@@ -297,12 +538,61 @@ export function App() {
   };
 
   const handleToggleGpaScale = (nextScale: GpaScale) => {
-    setState((prev) => ({ ...prev, gpaScale: nextScale }));
+    if (!auth.currentUser) {
+      setState((prev) => ({ ...prev, gpaScale: nextScale }));
+      return;
+    }
+    void commitWorkspaceChange((prev) => ({ ...prev, gpaScale: nextScale }));
+  };
+
+  /* Load 2627 S1 Student Planner Preset */
+  const handleLoadNotion2627S1 = () => {
+    void commitWorkspaceChange((prev) => {
+      const currentTerm =
+        prev.semesters.find((s) => s.id === prev.activeSemesterId) || prev.semesters[0];
+      const currentIsEmpty =
+        currentTerm.subjects.length === 0 &&
+        currentTerm.assignments.length === 0 &&
+        currentTerm.exams.length === 0 &&
+        currentTerm.timetable.length === 0;
+
+      const existing2627 = prev.semesters.find((s) => s.title === '2627 S1');
+      const targetId = existing2627
+        ? existing2627.id
+        : currentIsEmpty
+          ? currentTerm.id
+          : 'sem-2627s1';
+      const plannerTerm = buildNotion2627S1SemesterTerm(targetId);
+
+      let updatedSemesters: SemesterTerm[];
+      if (existing2627) {
+        updatedSemesters = prev.semesters.map((s) =>
+          s.id === existing2627.id ? plannerTerm : s,
+        );
+      } else if (currentIsEmpty) {
+        updatedSemesters = prev.semesters.map((s) =>
+          s.id === currentTerm.id ? plannerTerm : s,
+        );
+      } else {
+        updatedSemesters = [...prev.semesters, plannerTerm];
+      }
+
+      const plannerInternships = buildNotion2627S1Internships();
+      const plannerIds = new Set(plannerInternships.map((i) => i.id));
+      const keptInternships = prev.internships.filter((i) => !plannerIds.has(i.id));
+
+      return syncActiveSemesterMirrors({
+        ...prev,
+        activeSemesterId: plannerTerm.id,
+        semesters: updatedSemesters,
+        internships: [...keptInternships, ...plannerInternships],
+      });
+    });
   };
 
   /* Load & Clear Sample Semester (Onboarding & Portfolio Mode) */
   const handleLoadSampleSemester = () => {
-    setState((prev) => {
+    void commitWorkspaceChange((prev) => {
       const currentTerm =
         prev.semesters.find((s) => s.id === prev.activeSemesterId) || prev.semesters[0];
       const currentIsEmpty =
@@ -334,7 +624,7 @@ export function App() {
   };
 
   const handleClearSampleData = () => {
-    setState((prev) => {
+    void commitWorkspaceChange((prev) => {
       const cleanedSemesters = prev.semesters.map((sem) => ({
         ...sem,
         isDemo: false,
@@ -558,7 +848,7 @@ export function App() {
   };
 
   const handleSaveInternship = (item: InternshipApplication, isEdit: boolean) => {
-    setState((prev) => ({
+    void commitWorkspaceChange((prev) => ({
       ...prev,
       internships: isEdit
         ? prev.internships.map((i) => (i.id === item.id ? item : i))
@@ -567,14 +857,14 @@ export function App() {
   };
 
   const handleUpdateInternshipStage = (id: string, stage: InternshipStage) => {
-    setState((prev) => ({
+    void commitWorkspaceChange((prev) => ({
       ...prev,
       internships: prev.internships.map((i) => (i.id === id ? { ...i, stage } : i)),
     }));
   };
 
   const handleDeleteInternship = (id: string) => {
-    setState((prev) => ({
+    void commitWorkspaceChange((prev) => ({
       ...prev,
       internships: prev.internships.filter((i) => i.id !== id),
     }));
@@ -672,6 +962,18 @@ export function App() {
     );
   }, [subjectModal.editing, state.timetable]);
 
+  const syncStatusLabel =
+    syncStatus === 'saving'
+      ? 'Saving changes...'
+      : syncStatus === 'synced'
+        ? 'Synced across devices'
+        : syncStatus === 'error'
+          ? 'Sync error'
+          : 'Not signed in';
+
+  const standaloneUrl = getStandaloneBrowserUrl();
+  const inEmbeddedPreview = isEmbeddedPreviewIframe();
+
   return (
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
@@ -686,6 +988,10 @@ export function App() {
         collapsed={sidebarCollapsed}
         theme={theme}
         isExportingPdf={isExportingPdf}
+        account={account}
+        syncStatus={syncStatus}
+        onSignInGoogle={() => void handleSignInGoogle()}
+        onSignOutGoogle={() => void handleSignOutGoogle()}
         onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         onSetCollapsed={setSidebarCollapsed}
         onSelectTab={setActiveTab}
@@ -717,6 +1023,48 @@ export function App() {
           </div>
 
           <div className="quick-actions-bar">
+            {account ? (
+              <>
+                <span
+                  id="topbar-sync-status"
+                  className={`sync-pill ${
+                    syncStatus === 'saving'
+                      ? 'saving'
+                      : syncStatus === 'synced'
+                        ? 'synced'
+                        : ''
+                  }`}
+                  title={account.email || 'Signed in with Google'}
+                >
+                  {syncStatus === 'saving' ? (
+                    <RefreshCw size={11} />
+                  ) : (
+                    <CheckCircle2 size={11} />
+                  )}
+                  <span>
+                    {syncStatus === 'saving' ? 'Saving...' : 'Synced'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  id="btn-google-signout"
+                  onClick={() => void handleSignOutGoogle()}
+                >
+                  <LogOut size={13} /> Sign Out
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                id="btn-google-signin"
+                onClick={() => void handleSignInGoogle()}
+              >
+                <LogIn size={13} /> Sign in with Google
+              </button>
+            )}
+
             <button
               type="button"
               className="btn btn-sm"
@@ -767,7 +1115,7 @@ export function App() {
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-primary"
+              className="btn btn-sm"
               id="qa-export-pdf"
               disabled={isExportingPdf}
               onClick={handleExportPdf}
@@ -779,10 +1127,56 @@ export function App() {
         </header>
 
         <main ref={pageContainerRef} className="page-container">
+          {/* Sign-In / Popup / Sync Status Alert Banner */}
+          {(authBanner || (!account && inEmbeddedPreview)) && (
+            <div
+              role="alert"
+              className="onboarding-banner"
+              id="auth-sync-alert"
+              data-pdf-hide="true"
+            >
+              <div style={{ fontSize: 12.5 }}>
+                <strong>Account Sign-In:</strong>{' '}
+                {authBanner?.message ||
+                  'Embedded preview windows block Google Sign-In popups. Open StudyDesk in a full browser tab to sign in and sync across devices.'}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                {(authBanner?.showExternalLink || inEmbeddedPreview) && standaloneUrl && (
+                  <a
+                    id="link-open-in-browser-signin"
+                    className="btn btn-sm btn-primary"
+                    href={standaloneUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink size={13} /> Open in Browser to Sign In
+                  </a>
+                )}
+                {authBanner && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setAuthBanner(null)}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Quick Inline New Semester Creator */}
           {newSemPromptOpen && (
             <div className="onboarding-banner" data-pdf-hide="true">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  flex: 1,
+                }}
+              >
                 <strong>Create New Semester:</strong>
                 <input
                   id="inline-new-semester-input"
@@ -821,16 +1215,36 @@ export function App() {
             </div>
           )}
 
-          {/* Onboarding / Portfolio Demo Mode Banner */}
+          {/* Onboarding / Portfolio Demo & 2627 S1 Preset Banner */}
           {isActiveSemesterEmpty ? (
-            <div className="onboarding-banner" id="empty-onboarding-banner" data-pdf-hide="true">
+            <div
+              className="onboarding-banner"
+              id="empty-onboarding-banner"
+              data-pdf-hide="true"
+            >
               <div>
                 <strong>{state.semesterTitle} is ready for your courses.</strong>
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Start adding your own subjects and deadlines, or load a realistic sample semester to explore credit-weighted GPA, What-If simulations, and calendar exports.
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  {account
+                    ? 'Add your subjects and deadlines, load your 2627 S1 Student Planner, or load a sample semester — every update syncs automatically to your Google Account.'
+                    : 'Sign in with Google so your workspace stays synced across your MacBook and Windows Desktop, or load your 2627 S1 planner or sample semester to get started.'}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  id="btn-load-2627s1"
+                  className="btn btn-sm btn-primary"
+                  onClick={handleLoadNotion2627S1}
+                >
+                  <Sparkles size={13} /> Load 2627 S1 Planner
+                </button>
                 <button
                   type="button"
                   id="btn-load-sample-semester"
@@ -841,7 +1255,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm btn-primary"
+                  className="btn btn-sm"
                   onClick={() => setSubjectModal({ open: true, editing: null })}
                 >
                   <Plus size={13} /> Add First Subject
@@ -850,11 +1264,16 @@ export function App() {
             </div>
           ) : (
             hasDemoItems && (
-              <div className="onboarding-banner" id="demo-active-banner" data-pdf-hide="true">
+              <div
+                className="onboarding-banner"
+                id="demo-active-banner"
+                data-pdf-hide="true"
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Sparkles size={15} />
                   <span>
-                    Viewing <strong>Sample Semester</strong> data — feel free to edit scores, test What-If targets, or clear sample data anytime.
+                    Viewing <strong>Sample Semester</strong> data — feel free to edit
+                    scores, test What-If targets, or clear sample data anytime.
                   </span>
                 </div>
                 <button
@@ -876,15 +1295,20 @@ export function App() {
               </h1>
               <p className="page-description">
                 {activeTab === 'overview'
-                  ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline in one place.'
-                  : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle} — changes save automatically in your browser.`}
+                  ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline across all your devices.'
+                  : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle}.`}
               </p>
             </div>
 
             {/* Multi-Semester Switcher & GPA Scale Controls on Page Header */}
             <div
               data-pdf-hide="true"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
             >
               <select
                 id="header-semester-select"
@@ -907,7 +1331,11 @@ export function App() {
               >
                 <Plus size={12} /> New Term
               </button>
-              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
+              <div
+                className="segmented-tabs"
+                role="radiogroup"
+                aria-label="GPA Scale"
+              >
                 <button
                   type="button"
                   id="gpa-scale-4-0"
@@ -953,8 +1381,8 @@ export function App() {
                     : '—'}
                 </div>
                 <div className="metric-sub">
-                  {overviewStats.exact100Count}/{state.subjects.length} subjects at 100% weight ·{' '}
-                  {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
+                  {overviewStats.exact100Count}/{state.subjects.length} subjects at 100%
+                  weight · {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
                 </div>
               </div>
 
@@ -999,8 +1427,8 @@ export function App() {
                 </div>
                 <div className="metric-value">{state.internships.length}</div>
                 <div className="metric-sub">
-                  {overviewStats.activeInternships} active · {overviewStats.interviewOrOffer} in
-                  interview/offer
+                  {overviewStats.activeInternships} active ·{' '}
+                  {overviewStats.interviewOrOffer} in interview/offer
                 </div>
               </div>
             </div>
@@ -1163,8 +1591,13 @@ export function App() {
       {settingsOpen && (
         <BackupSettingsModal
           state={state}
+          accountEmail={account?.email}
+          isSignedIn={Boolean(account)}
+          syncStatusLabel={syncStatusLabel}
+          onSignInGoogle={() => void handleSignInGoogle()}
+          onSignOutGoogle={() => void handleSignOutGoogle()}
           onUpdateWorkspaceMeta={(studentName, activeTitle, gpaScale) =>
-            setState((prev) => {
+            void commitWorkspaceChange((prev) => {
               const updatedSemesters = prev.semesters.map((s) =>
                 s.id === prev.activeSemesterId ? { ...s, title: activeTitle } : s,
               );
@@ -1180,10 +1613,15 @@ export function App() {
           onSwitchSemester={handleSwitchSemester}
           onDeleteSemester={handleDeleteSemester}
           onLoadSampleSemester={handleLoadSampleSemester}
+          onLoadNotion2627S1={handleLoadNotion2627S1}
           onImportState={(rawState) =>
-            setState((prev) => normalizeAcademicState(rawState, prev))
+            void commitWorkspaceChange((prev) =>
+              normalizeAcademicState(rawState, prev),
+            )
           }
-          onClearAll={() => setState(buildInitialAcademicState())}
+          onClearAll={() =>
+            void commitWorkspaceChange(() => buildInitialAcademicState())
+          }
           onClose={() => setSettingsOpen(false)}
         />
       )}

@@ -2186,6 +2186,11 @@ export const WeightsManagerModal: React.FC<{
 /* 7. Workspace Settings, Multi-Semester Manager, GPA Scale & JSON Backup Modal */
 export const BackupSettingsModal: React.FC<{
   state: AcademicState;
+  accountEmail?: string | null;
+  isSignedIn: boolean;
+  syncStatusLabel: string;
+  onSignInGoogle: () => void;
+  onSignOutGoogle: () => void;
   onUpdateWorkspaceMeta: (
     studentName: string,
     activeSemesterTitle: string,
@@ -2195,16 +2200,23 @@ export const BackupSettingsModal: React.FC<{
   onSwitchSemester: (semesterId: string) => void;
   onDeleteSemester: (semesterId: string) => void;
   onLoadSampleSemester: () => void;
+  onLoadNotion2627S1: () => void;
   onImportState: (rawState: unknown) => void;
   onClearAll: () => void;
   onClose: () => void;
 }> = ({
   state,
+  accountEmail,
+  isSignedIn,
+  syncStatusLabel,
+  onSignInGoogle,
+  onSignOutGoogle,
   onUpdateWorkspaceMeta,
   onAddSemester,
   onSwitchSemester,
   onDeleteSemester,
   onLoadSampleSemester,
+  onLoadNotion2627S1,
   onImportState,
   onClearAll,
   onClose,
@@ -2276,7 +2288,7 @@ export const BackupSettingsModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="settings-modal-title" className="modal-title">
-            Workspace Settings, Semesters, GPA Scale & Backup
+            Workspace Settings, Account Sync, Semesters & Backup
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -2284,6 +2296,51 @@ export const BackupSettingsModal: React.FC<{
         </div>
 
         <div className="modal-body">
+          {/* Cross-Device Google Account Sync */}
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>Google Account Sync</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                {isSignedIn
+                  ? `Signed in as ${accountEmail || 'your Google Account'} · ${syncStatusLabel}`
+                  : 'Sign in with Google so your semesters, grades, and internship tracker stay synced across MacBook, Windows Desktop, and any browser.'}
+              </div>
+            </div>
+            <div>
+              {isSignedIn ? (
+                <button
+                  type="button"
+                  id="btn-settings-google-signout"
+                  className="btn btn-sm"
+                  onClick={onSignOutGoogle}
+                >
+                  Sign Out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  id="btn-settings-google-signin"
+                  className="btn btn-sm btn-primary"
+                  onClick={onSignInGoogle}
+                >
+                  Sign in with Google
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="settings-workspace-name">
@@ -2442,7 +2499,7 @@ export const BackupSettingsModal: React.FC<{
             </div>
           </div>
 
-          {/* Demo Onboarding & Portable JSON Backup */}
+          {/* Demo Onboarding, 2627 S1 Planner Preset & Portable JSON Backup */}
           <div
             style={{
               borderTop: '1px solid var(--border-subtle)',
@@ -2452,13 +2509,14 @@ export const BackupSettingsModal: React.FC<{
               gap: 10,
             }}
           >
-            <strong>Sample Demo Mode & Portable JSON Backup</strong>
+            <strong>Semester Presets & Portable JSON Backup</strong>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              All data saves automatically in your browser&rsquo;s <code>localStorage</code>. Load a
-              sample semester to explore GPA & What-If tools, or export/import JSON backups.
+              Sign in with Google to save and sync your academic planner across devices, load your
+              2627 S1 planner or sample semester, or export/import JSON backups anytime.
             </div>
 
             <input
+              id="input-import-json"
               ref={importInputRef}
               type="file"
               accept="application/json,.json"
@@ -2467,6 +2525,18 @@ export const BackupSettingsModal: React.FC<{
             />
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                id="btn-settings-load-2627s1"
+                className="btn btn-primary"
+                onClick={() => {
+                  onLoadNotion2627S1();
+                  setSemesterTitle('2627 S1');
+                  setFeedback('Loaded 2627 S1 courses, timetable, assignments, exams, and internships.');
+                }}
+              >
+                <Sparkles size={14} /> Load 2627 S1 Planner
+              </button>
               <button
                 type="button"
                 id="btn-settings-load-sample"
