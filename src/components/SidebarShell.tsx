@@ -480,7 +480,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="btn-sidebar-export-ics"
-              onClick={onExportIcs}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onExportIcs();
+              }}
             >
               <span className="nav-item-left">
                 <CalendarPlus size={14} />
@@ -492,7 +497,12 @@ export function SidebarShell({
               className="nav-item"
               id="btn-export-pdf"
               disabled={isExportingPdf}
-              onClick={onExportPdf}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onExportPdf();
+              }}
             >
               <span className="nav-item-left">
                 <FileDown size={14} />
@@ -505,7 +515,12 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="btn-quick-export"
-              onClick={onQuickExportJson}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onQuickExportJson();
+              }}
             >
               <span className="nav-item-left">
                 <Download size={14} />
@@ -516,11 +531,16 @@ export function SidebarShell({
               type="button"
               className="nav-item"
               id="btn-open-settings"
-              onClick={onOpenSettings}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                  onSetCollapsed(true);
+                }
+                onOpenSettings();
+              }}
             >
               <span className="nav-item-left">
                 <Settings size={14} />
-                <span>Workspace & Semesters</span>
+                <span>Settings</span>
               </span>
             </button>
             <button

@@ -299,7 +299,7 @@ export const MobileQuickActionsSheet: React.FC<{
             onClick={() => runAndClose(onOpenSettings)}
           >
             <Settings size={16} />
-            <span>Workspace, Semesters & Backups</span>
+            <span>Settings (GPA Scale, Semesters & Backup)</span>
           </button>
         </div>
       </div>

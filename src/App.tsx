@@ -361,6 +361,7 @@ export function App() {
       const outcome = await signInWithGooglePopup();
       if (!outcome.user) {
         pendingSaveUpdaterRef.current = null;
+        setState((prev) => computeNext(prev));
         setAuthBanner({
           message:
             outcome.message ||
@@ -1410,67 +1411,40 @@ export function App() {
               )}
             </div>
 
-            {/* Multi-Semester Switcher & GPA Scale Controls on Page Header */}
-            <div
-              data-pdf-hide="true"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              {!isMobile && (
-                <>
-                  <select
-                    id="header-semester-select"
-                    aria-label="Switch active semester"
-                    className="select-control"
-                    value={state.activeSemesterId}
-                    onChange={(e) => handleSwitchSemester(e.target.value)}
-                  >
-                    {state.semesters.map((sem) => (
-                      <option key={sem.id} value={sem.id}>
-                        Term: {sem.title}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    id="btn-header-new-semester"
-                    className="btn btn-sm"
-                    onClick={() => setNewSemPromptOpen(true)}
-                  >
-                    <Plus size={12} /> New Term
-                  </button>
-                </>
-              )}
-
-              {(!isMobile || activeTab === 'overview' || activeTab === 'subjects') && (
-                <div
-                  className="segmented-tabs"
-                  role="radiogroup"
-                  aria-label="GPA Scale"
+            {/* Multi-Semester Switcher on Desktop Page Header */}
+            {!isMobile && (
+              <div
+                data-pdf-hide="true"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <select
+                  id="header-semester-select"
+                  aria-label="Switch active semester"
+                  className="select-control"
+                  value={state.activeSemesterId}
+                  onChange={(e) => handleSwitchSemester(e.target.value)}
                 >
-                  <button
-                    type="button"
-                    id="gpa-scale-4-0"
-                    className={`segmented-tab ${state.gpaScale === '4.0' ? 'active' : ''}`}
-                    onClick={() => handleToggleGpaScale('4.0')}
-                  >
-                    4.0 GPA
-                  </button>
-                  <button
-                    type="button"
-                    id="gpa-scale-4-3"
-                    className={`segmented-tab ${state.gpaScale === '4.3' ? 'active' : ''}`}
-                    onClick={() => handleToggleGpaScale('4.3')}
-                  >
-                    4.3 GPA
-                  </button>
-                </div>
-              )}
-            </div>
+                  {state.semesters.map((sem) => (
+                    <option key={sem.id} value={sem.id}>
+                      Term: {sem.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  id="btn-header-new-semester"
+                  className="btn btn-sm"
+                  onClick={() => setNewSemPromptOpen(true)}
+                >
+                  <Plus size={12} /> New Term
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Mobile 2-Pill Section Switchers for Work (Assignments/Exams) & Schedule (Timetable/Calendar) */}
@@ -1834,6 +1808,7 @@ export function App() {
           syncStatusLabel={syncStatusLabel}
           onSignInGoogle={() => void handleSignInGoogle()}
           onSignOutGoogle={() => void handleSignOutGoogle()}
+          onToggleGpaScale={handleToggleGpaScale}
           onUpdateWorkspaceMeta={(studentName, activeTitle, gpaScale) =>
             void commitWorkspaceChange((prev) => {
               const updatedSemesters = prev.semesters.map((s) =>

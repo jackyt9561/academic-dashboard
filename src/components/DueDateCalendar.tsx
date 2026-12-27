@@ -366,23 +366,8 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         </div>
 
         {/* Selected Date Agenda Strip */}
-        <div
-          style={{
-            padding: '14px 16px',
-            borderTop: '1px solid var(--border-subtle)',
-            background: 'var(--bg-subtle)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 8,
-              flexWrap: 'wrap',
-              gap: 8,
-            }}
-          >
+        <div className="calendar-agenda-strip">
+          <div className="calendar-agenda-header">
             <strong>Due & Scheduled on {formatShortDate(selectedISO)}</strong>
             <button
               type="button"
@@ -398,50 +383,25 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
               No deadlines or activities on this date.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="calendar-agenda-list">
               {selectedEntries.map((ev) => (
-                <div
-                  key={ev.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    background: 'var(--bg-surface)',
-                    padding: '9px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border-subtle)',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 10,
-                      minWidth: 0,
-                      flex: 1,
-                    }}
-                  >
-                    <span className={`badge ${ev.badgeClass}`}>{ev.kind}</span>
-                    <div style={{ minWidth: 0 }}>
+                <div key={ev.id} className="calendar-agenda-item">
+                  <div className="calendar-agenda-main">
+                    <span className={`badge calendar-agenda-badge ${ev.badgeClass}`}>
+                      {ev.kind}
+                    </span>
+                    <div className="calendar-agenda-content">
                       <div
-                        style={{
-                          fontWeight: 500,
-                          textDecoration: ev.done ? 'line-through' : 'none',
-                          overflowWrap: 'anywhere',
-                        }}
+                        className={`calendar-agenda-title ${ev.done ? 'is-done' : ''}`}
                       >
                         {ev.title}
                       </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {ev.meta}
-                      </div>
+                      <div className="calendar-agenda-meta">{ev.meta}</div>
                     </div>
                   </div>
 
                   {ev.kind === 'activity' && ev.rawActivity && (
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    <div className="calendar-agenda-actions">
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"

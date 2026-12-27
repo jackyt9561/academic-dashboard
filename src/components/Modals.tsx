@@ -2191,6 +2191,7 @@ export const BackupSettingsModal: React.FC<{
   syncStatusLabel: string;
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
+  onToggleGpaScale: (scale: GpaScale) => void;
   onUpdateWorkspaceMeta: (
     studentName: string,
     activeSemesterTitle: string,
@@ -2211,6 +2212,7 @@ export const BackupSettingsModal: React.FC<{
   syncStatusLabel,
   onSignInGoogle,
   onSignOutGoogle,
+  onToggleGpaScale,
   onUpdateWorkspaceMeta,
   onAddSemester,
   onSwitchSemester,
@@ -2227,6 +2229,16 @@ export const BackupSettingsModal: React.FC<{
   const [newTermTitle, setNewTermTitle] = useState('');
   const [feedback, setFeedback] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelectGpaScale = (nextScale: GpaScale) => {
+    setGpaScale(nextScale);
+    if (nextScale !== state.gpaScale) {
+      onToggleGpaScale(nextScale);
+    }
+    setFeedback(
+      `GPA scale set to ${nextScale} (${nextScale === '4.3' ? 'A+ = 4.3' : 'A = 4.0'}).`,
+    );
+  };
 
   const handleExportJSON = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
@@ -2288,7 +2300,7 @@ export const BackupSettingsModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="settings-modal-title" className="modal-title">
-            Workspace Settings, Account Sync, Semesters & Backup
+            Settings
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -2341,6 +2353,65 @@ export const BackupSettingsModal: React.FC<{
             </div>
           </div>
 
+          {/* GPA Scale Configuration (4.0 / 4.3) */}
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong>GPA Grading Scale (4.0 or 4.3)</strong>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  Choose your university grading scale for Term GPA, Cumulative GPA (cGPA), and What-If targets.
+                </div>
+              </div>
+              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
+                <button
+                  type="button"
+                  id="settings-gpa-4-0"
+                  role="radio"
+                  aria-checked={gpaScale === '4.0'}
+                  className={`segmented-tab ${gpaScale === '4.0' ? 'active' : ''}`}
+                  onClick={() => handleSelectGpaScale('4.0')}
+                >
+                  4.0 Scale (A = 4.0)
+                </button>
+                <button
+                  type="button"
+                  id="settings-gpa-4-3"
+                  role="radio"
+                  aria-checked={gpaScale === '4.3'}
+                  className={`segmented-tab ${gpaScale === '4.3' ? 'active' : ''}`}
+                  onClick={() => handleSelectGpaScale('4.3')}
+                >
+                  4.3 Scale (A+ = 4.3)
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11.5 }}>
+              {cutoffs.map((c) => (
+                <span key={c.letter} className="badge badge-mono status-Not-Started">
+                  {c.letter}: &ge;{c.minPercent}% ({c.points.toFixed(1)})
+                </span>
+              ))}
+            </div>
+          </div>
+
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="settings-workspace-name">
@@ -2364,54 +2435,6 @@ export const BackupSettingsModal: React.FC<{
                 value={semesterTitle}
                 onChange={(e) => setSemesterTitle(e.target.value)}
               />
-            </div>
-          </div>
-
-          {/* GPA Scale Configuration */}
-          <div
-            style={{
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <strong>GPA Scale & Standard Letter-Grade Cutoffs</strong>
-              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
-                <button
-                  type="button"
-                  id="settings-gpa-4-0"
-                  className={`segmented-tab ${gpaScale === '4.0' ? 'active' : ''}`}
-                  onClick={() => setGpaScale('4.0')}
-                >
-                  4.0 Scale (A = 4.0)
-                </button>
-                <button
-                  type="button"
-                  id="settings-gpa-4-3"
-                  className={`segmented-tab ${gpaScale === '4.3' ? 'active' : ''}`}
-                  onClick={() => setGpaScale('4.3')}
-                >
-                  4.3 Scale (A+ = 4.3)
-                </button>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11.5 }}>
-              {cutoffs.map((c) => (
-                <span key={c.letter} className="badge badge-mono status-Not-Started">
-                  {c.letter}: &ge;{c.minPercent}% ({c.points.toFixed(1)})
-                </span>
-              ))}
             </div>
           </div>
 
