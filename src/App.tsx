@@ -5,20 +5,15 @@ import {
   Briefcase,
   CalendarClock,
   CalendarDays,
-  CalendarPlus,
   CheckCircle2,
   ClipboardList,
   ExternalLink,
-  FileDown,
   GraduationCap,
   LayoutDashboard,
-  Loader2,
   LogIn,
-  LogOut,
   Menu,
   Plus,
   RefreshCw,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -1813,120 +1808,15 @@ export function App() {
               </div>
             </div>
           ) : (
-            <>
-              <div className="topbar-left">
-                <div className="breadcrumb">
-                  <span>{state.studentName}</span>
-                  <span>/</span>
-                  <span>{state.semesterTitle}</span>
-                  <span>/</span>
-                  <strong>{activeNavMeta.label}</strong>
-                </div>
+            <div className="topbar-left">
+              <div className="breadcrumb">
+                <span>{state.studentName}</span>
+                <span>/</span>
+                <span>{state.semesterTitle}</span>
+                <span>/</span>
+                <strong>{activeNavMeta.label}</strong>
               </div>
-
-              <div className="quick-actions-bar">
-                {account ? (
-                  <>
-                    <span
-                      id="topbar-sync-status"
-                      className={`sync-pill ${
-                        syncStatus === 'saving'
-                          ? 'saving'
-                          : syncStatus === 'synced'
-                            ? 'synced'
-                            : ''
-                      }`}
-                      title={account.email || 'Signed in with Google'}
-                    >
-                      {syncStatus === 'saving' ? (
-                        <RefreshCw size={11} />
-                      ) : (
-                        <CheckCircle2 size={11} />
-                      )}
-                      <span>
-                        {syncStatus === 'saving' ? 'Saving...' : 'Synced'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      id="btn-google-signout"
-                      onClick={() => void handleSignOutGoogle()}
-                    >
-                      <LogOut size={13} /> Sign Out
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    id="btn-google-signin"
-                    onClick={() => void handleSignInGoogle()}
-                  >
-                    <LogIn size={13} /> Sign in with Google
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-add-subject"
-                  onClick={() => setSubjectModal({ open: true, editing: null })}
-                >
-                  <Plus size={13} /> Add Subject
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-add-assignment"
-                  onClick={() => setAssignmentModal({ open: true, editing: null })}
-                >
-                  <Plus size={13} /> Add Assignment
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-add-exam"
-                  onClick={() => setExamModal({ open: true, editing: null })}
-                >
-                  <Plus size={13} /> Add Test / Exam
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-add-activity"
-                  onClick={() => setActivityModal({ open: true, editing: null })}
-                >
-                  <Plus size={13} /> Add Activity
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-edit-weights"
-                  onClick={() => setWeightsModal({ open: true })}
-                >
-                  <SlidersHorizontal size={13} /> Edit Score Weights
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-export-ics"
-                  onClick={handleExportIcs}
-                >
-                  <CalendarPlus size={13} /> Export .ics
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  id="qa-export-pdf"
-                  disabled={isExportingPdf}
-                  onClick={handleExportPdf}
-                >
-                  {isExportingPdf ? <Loader2 size={13} /> : <FileDown size={13} />}
-                  {isExportingPdf ? 'Exporting PDF...' : 'Export PDF'}
-                </button>
-              </div>
-            </>
+            </div>
           )}
         </header>
 

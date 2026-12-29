@@ -369,6 +369,7 @@ textarea {
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
   padding: 10px 28px 10px 34px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2220,6 +2221,7 @@ button.mobile-digest-row {
   .app-shell.sidebar-collapsed .topbar,
   .app-shell[data-sidebar-collapsed='true'] .topbar {
     padding: 8px 12px !important;
+    min-height: 0;
   }
 
   .page-container {
