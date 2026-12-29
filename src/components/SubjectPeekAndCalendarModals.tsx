@@ -1,0 +1,684 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  CalendarCheck2,
+  CalendarPlus,
+  ClipboardList,
+  ExternalLink,
+  GraduationCap,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  RefreshCw,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  AssignmentItem,
+  AssignmentStatus,
+  ExamItem,
+  ExamStatus,
+  Subject,
+  UrgencyLevel,
+} from '../types';
+import {
+  computeTimeRemaining,
+  formatShortDate,
+  pluralize,
+} from '../utils/academicMath';
+import { GoogleAuthorizeButton } from '../services/googleAuth';
+import { getAssignmentCalendarSyncState } from '../services/googleCalendarSync';
+
+const ASSIGNMENT_STATUS_OPTIONS: AssignmentStatus[] = [
+  'Not Started',
+  'In Progress',
+  'Review',
+  'Submitted',
+];
+
+const URGENCY_OPTIONS: UrgencyLevel[] = ['Low', 'Medium', 'High'];
+
+const EXAM_STATUS_OPTIONS: ExamStatus[] = ['Upcoming', 'Studying', 'Completed'];
+
+/* 1. Notion-Style Center-Peek Pop-Out Modal for Subject Open Assignments / Upcoming Exams */
+export const SubjectItemsPeekModal: React.FC<{
+  subject: Subject;
+  initialKind: 'assignments' | 'exams';
+  assignments: AssignmentItem[];
+  exams: ExamItem[];
+  now: Date;
+  onClose: () => void;
+  onAddAssignmentForSubject: (subjectId: string) => void;
+  onAddExamForSubject: (subjectId: string) => void;
+  onEditAssignment: (item: AssignmentItem) => void;
+  onUpdateAssignment: (id: string, patch: Partial<AssignmentItem>) => void;
+  onEditExam: (exam: ExamItem) => void;
+  onUpdateExam: (id: string, patch: Partial<ExamItem>) => void;
+  onRequestSyncAssignmentsToCalendar: (items: AssignmentItem[]) => void;
+}> = ({
+  subject,
+  initialKind,
+  assignments,
+  exams,
+  now,
+  onClose,
+  onAddAssignmentForSubject,
+  onAddExamForSubject,
+  onEditAssignment,
+  onUpdateAssignment,
+  onEditExam,
+  onUpdateExam,
+  onRequestSyncAssignmentsToCalendar,
+}) => {
+  const [activeKind, setActiveKind] = useState<'assignments' | 'exams'>(initialKind);
+
+  const openAssignments = useMemo(() => {
+    return assignments
+      .filter((a) => a.subjectId === subject.id && a.status !== 'Submitted')
+      .sort((a, b) => {
+        const keyA = a.pushDate ? `${a.pushDate}T${a.dueTime || '23:59'}` : '9999-99-99T23:59';
+        const keyB = b.pushDate ? `${b.pushDate}T${b.dueTime || '23:59'}` : '9999-99-99T23:59';
+        return keyA.localeCompare(keyB);
+      });
+  }, [assignments, subject.id]);
+
+  const upcomingExams = useMemo(() => {
+    return exams
+      .filter((e) => e.subjectId === subject.id && e.status !== 'Completed')
+      .sort((a, b) => {
+        const keyA = a.date ? `${a.date}T${a.startTime || '09:00'}` : '9999-99-99T23:59';
+        const keyB = b.date ? `${b.date}T${b.startTime || '09:00'}` : '9999-99-99T23:59';
+        return keyA.localeCompare(keyB);
+      });
+  }, [exams, subject.id]);
+
+  const datedOpenAssignments = useMemo(
+    () => openAssignments.filter((a) => Boolean(a.pushDate)),
+    [openAssignments],
+  );
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-panel modal-peek"
+        id="subject-items-peek-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subject-peek-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className={`subject-peek-cover tag-${subject.colorTag}`}>
+          <div className="subject-peek-cover-left">
+            <span className="badge badge-mono subject-peek-code-pill">
+              {subject.code}
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.9 }}>
+              {pluralize(subject.credits, 'credit')} · {subject.semester}
+            </span>
+          </div>
+          <button
+            type="button"
+            id="btn-close-subject-peek"
+            className="btn btn-ghost btn-sm"
+            aria-label="Close subject view"
+            onClick={onClose}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="subject-peek-header">
+          <div>
+            <h3 id="subject-peek-title" className="subject-peek-title">
+              {subject.name}
+            </h3>
+            <p className="subject-peek-subtitle">
+              {activeKind === 'assignments'
+                ? 'Open assignments & projects sorted by closest due date first.'
+                : 'Upcoming tests & exams sorted by closest date first.'}
+            </p>
+          </div>
+
+          <div className="subject-peek-header-actions">
+            <div className="segmented-tabs" role="tablist" aria-label="Subject items view">
+              <button
+                type="button"
+                id="peek-tab-assignments"
+                role="tab"
+                aria-selected={activeKind === 'assignments'}
+                className={`segmented-tab ${activeKind === 'assignments' ? 'active' : ''}`}
+                onClick={() => setActiveKind('assignments')}
+              >
+                <span className="inline-icon-label">
+                  <ClipboardList size={13} />
+                  Open Assignments ({openAssignments.length})
+                </span>
+              </button>
+              <button
+                type="button"
+                id="peek-tab-exams"
+                role="tab"
+                aria-selected={activeKind === 'exams'}
+                className={`segmented-tab ${activeKind === 'exams' ? 'active' : ''}`}
+                onClick={() => setActiveKind('exams')}
+              >
+                <span className="inline-icon-label">
+                  <GraduationCap size={13} />
+                  Upcoming Exams ({upcomingExams.length})
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-body subject-peek-body">
+          {activeKind === 'assignments' ? (
+            <>
+              <div className="subject-peek-toolbar">
+                <div className="inline-icon-label" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <Bell size={13} />
+                  <span>
+                    Calendar sync adds <strong>1 week, 3 days, and 1 day</strong> reminders before each deadline.
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {datedOpenAssignments.length > 0 && (
+                    <button
+                      type="button"
+                      id="btn-peek-sync-all-assignments"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        onRequestSyncAssignmentsToCalendar(datedOpenAssignments)
+                      }
+                    >
+                      <CalendarPlus size={13} /> Add Open Deadlines to Google Calendar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    id="btn-peek-add-assignment"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => onAddAssignmentForSubject(subject.id)}
+                  >
+                    <Plus size={13} /> Add Assignment
+                  </button>
+                </div>
+              </div>
+
+              {openAssignments.length === 0 ? (
+                <div className="db-container empty-state">
+                  No open assignments for {subject.code}. You are all caught up!
+                </div>
+              ) : (
+                <div className="db-container">
+                  <div className="table-scroll">
+                    <table
+                      className="notion-table notion-table-compact"
+                      id="peek-assignments-table"
+                    >
+                      <thead>
+                        <tr>
+                          <th>Assignment / Project</th>
+                          <th>Type</th>
+                          <th>Due Date</th>
+                          <th>Countdown</th>
+                          <th>Urgency</th>
+                          <th>Status</th>
+                          <th style={{ textAlign: 'right' }}>Weight</th>
+                          <th>Google Calendar</th>
+                          <th style={{ width: 44 }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {openAssignments.map((item) => {
+                          const countdown = computeTimeRemaining(
+                            item.pushDate,
+                            item.dueTime,
+                            false,
+                            now,
+                          );
+                          const countdownClass =
+                            countdown.tone === 'overdue' || countdown.tone === 'urgent'
+                              ? 'urgency-High'
+                              : countdown.tone === 'soon'
+                                ? 'urgency-Medium'
+                                : 'status-Not-Started';
+                          const syncState = getAssignmentCalendarSyncState(item, subject);
+
+                          return (
+                            <tr key={item.id} data-peek-asg-row={item.id}>
+                              <td className="cell-wrap-title">{item.title}</td>
+                              <td>
+                                <span className="badge status-Not-Started">
+                                  {item.workType === 'Group' ? (
+                                    <Users size={11} />
+                                  ) : (
+                                    <User size={11} />
+                                  )}
+                                  {item.workType}
+                                </span>
+                              </td>
+                              <td style={{ whiteSpace: 'nowrap' }}>
+                                <strong>{formatShortDate(item.pushDate)}</strong>
+                                <div className="mono-sub-time">
+                                  {item.dueTime || '23:59'}
+                                </div>
+                              </td>
+                              <td>
+                                <span className={`badge badge-mono ${countdownClass}`}>
+                                  {countdown.label}
+                                </span>
+                              </td>
+                              <td>
+                                <select
+                                  aria-label={`Urgency for ${item.title}`}
+                                  className={`inline-select urgency-${item.urgency}`}
+                                  value={item.urgency}
+                                  onChange={(e) =>
+                                    onUpdateAssignment(item.id, {
+                                      urgency: e.target.value as UrgencyLevel,
+                                    })
+                                  }
+                                >
+                                  {URGENCY_OPTIONS.map((u) => (
+                                    <option key={u} value={u}>
+                                      {u}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td>
+                                <select
+                                  aria-label={`Status for ${item.title}`}
+                                  className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
+                                  value={item.status}
+                                  onChange={(e) =>
+                                    onUpdateAssignment(item.id, {
+                                      status: e.target.value as AssignmentStatus,
+                                    })
+                                  }
+                                >
+                                  {ASSIGNMENT_STATUS_OPTIONS.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td
+                                style={{
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--font-mono)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {item.scoreWeight}%
+                              </td>
+                              <td style={{ whiteSpace: 'nowrap' }}>
+                                <div className="gcal-cell-group">
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm gcal-action-btn ${
+                                      syncState === 'synced'
+                                        ? 'gcal-btn-synced'
+                                        : syncState === 'needs_update'
+                                          ? 'gcal-btn-update'
+                                          : ''
+                                    }`}
+                                    disabled={!item.pushDate}
+                                    onClick={() =>
+                                      onRequestSyncAssignmentsToCalendar([item])
+                                    }
+                                    title="Add or update deadline in Google Calendar with 1w, 3d, and 1d reminders"
+                                  >
+                                    {syncState === 'synced' ? (
+                                      <>
+                                        <CalendarCheck2 size={12} /> Synced
+                                      </>
+                                    ) : syncState === 'needs_update' ? (
+                                      <>
+                                        <RefreshCw size={12} /> Update
+                                      </>
+                                    ) : (
+                                      <>
+                                        <CalendarPlus size={12} /> Add (1w·3d·1d)
+                                      </>
+                                    )}
+                                  </button>
+                                  {item.googleCalendarHtmlLink && (
+                                    <a
+                                      href={item.googleCalendarHtmlLink}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="btn btn-ghost btn-sm icon-only-btn"
+                                      aria-label={`Open ${item.title} in Google Calendar`}
+                                      title="Open in Google Calendar"
+                                    >
+                                      <ExternalLink size={12} />
+                                    </a>
+                                  )}
+                                </div>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm icon-only-btn"
+                                  aria-label={`Edit ${item.title}`}
+                                  onClick={() => onEditAssignment(item)}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="subject-peek-toolbar">
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Showing all uncompleted quizzes, tests, midterms, and final exams for{' '}
+                  <strong>{subject.code}</strong>.
+                </span>
+                <button
+                  type="button"
+                  id="btn-peek-add-exam"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => onAddExamForSubject(subject.id)}
+                >
+                  <Plus size={13} /> Add Test / Exam
+                </button>
+              </div>
+
+              {upcomingExams.length === 0 ? (
+                <div className="db-container empty-state">
+                  No upcoming tests or exams for {subject.code}.
+                </div>
+              ) : (
+                <div className="db-container">
+                  <div className="table-scroll">
+                    <table
+                      className="notion-table notion-table-compact"
+                      id="peek-exams-table"
+                    >
+                      <thead>
+                        <tr>
+                          <th>Assessment Title</th>
+                          <th>Category</th>
+                          <th>Date & Time</th>
+                          <th>Venue</th>
+                          <th>Countdown</th>
+                          <th>Status</th>
+                          <th style={{ textAlign: 'right' }}>Weight</th>
+                          <th style={{ width: 44 }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {upcomingExams.map((ex) => {
+                          const countdown = computeTimeRemaining(
+                            ex.date,
+                            ex.startTime || '09:00',
+                            false,
+                            now,
+                          );
+                          const countdownClass =
+                            countdown.tone === 'overdue' || countdown.tone === 'urgent'
+                              ? 'urgency-High'
+                              : countdown.tone === 'soon'
+                                ? 'urgency-Medium'
+                                : 'status-Upcoming';
+
+                          return (
+                            <tr key={ex.id} data-peek-exam-row={ex.id}>
+                              <td className="cell-wrap-title">{ex.title}</td>
+                              <td>
+                                <span className="badge tag-slate">{ex.examType}</span>
+                              </td>
+                              <td style={{ whiteSpace: 'nowrap' }}>
+                                <strong>{formatShortDate(ex.date)}</strong>
+                                {ex.startTime && (
+                                  <div className="mono-sub-time">{ex.startTime}</div>
+                                )}
+                              </td>
+                              <td>
+                                <span className="inline-icon-label">
+                                  <MapPin size={12} /> {ex.venue || 'TBA'}
+                                </span>
+                              </td>
+                              <td>
+                                <span className={`badge badge-mono ${countdownClass}`}>
+                                  {countdown.label}
+                                </span>
+                              </td>
+                              <td>
+                                <select
+                                  aria-label={`Status for ${ex.title}`}
+                                  className={`inline-select status-${ex.status}`}
+                                  value={ex.status}
+                                  onChange={(e) =>
+                                    onUpdateExam(ex.id, {
+                                      status: e.target.value as ExamStatus,
+                                    })
+                                  }
+                                >
+                                  {EXAM_STATUS_OPTIONS.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td
+                                style={{
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--font-mono)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {ex.scoreWeight}%
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm icon-only-btn"
+                                  aria-label={`Edit ${ex.title}`}
+                                  onClick={() => onEditExam(ex)}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* 2. Mandatory Confirmation Modal Before Any Mutating Google Calendar Call */
+export interface CalendarConfirmItem {
+  id: string;
+  action: 'Create' | 'Update' | 'Delete' | 'Pull';
+  title: string;
+  detail: string;
+}
+
+export interface CalendarConfirmState {
+  open: boolean;
+  title: string;
+  description: string;
+  actionLabel: string;
+  showReminderNote?: boolean;
+  items: CalendarConfirmItem[];
+  isBusy: boolean;
+  error: string | null;
+  showExternalBrowserLink?: boolean;
+  standaloneUrl?: string;
+}
+
+export const CalendarSyncConfirmModal: React.FC<{
+  state: CalendarConfirmState;
+  calendarConnected: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}> = ({ state, calendarConnected, onConfirm, onCancel }) => {
+  if (!state.open) return null;
+
+  const affectedCount = state.items.length;
+
+  return (
+    <div className="modal-backdrop" onClick={state.isBusy ? undefined : onCancel}>
+      <div
+        className="modal-panel"
+        id="calendar-sync-confirm-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="calendar-confirm-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="inline-icon-label">
+            <CalendarPlus size={17} />
+            <h3 id="calendar-confirm-title" className="modal-title">
+              {state.title}
+            </h3>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-label="Cancel calendar sync"
+            disabled={state.isBusy}
+            onClick={onCancel}
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <p className="calendar-confirm-desc">{state.description}</p>
+
+          <div className="calendar-confirm-meta-row">
+            <span className="badge badge-mono tag-sage">
+              {pluralize(affectedCount, 'Google Calendar event')}
+            </span>
+            <span className="badge status-Not-Started">
+              Target: Primary Google Calendar
+            </span>
+          </div>
+
+          {state.showReminderNote && (
+            <div className="callout callout-success" id="calendar-confirm-reminders-note">
+              <div className="inline-icon-label">
+                <Bell size={14} />
+                <strong>
+                  Reminders included: 1 week before, 3 days before, and 1 day before due time
+                </strong>
+              </div>
+            </div>
+          )}
+
+          <div className="calendar-confirm-list" role="list">
+            {state.items.map((item) => (
+              <div key={item.id} className="calendar-confirm-row" role="listitem">
+                <span
+                  className={`badge ${
+                    item.action === 'Delete'
+                      ? 'urgency-High'
+                      : item.action === 'Update'
+                        ? 'tag-amber'
+                        : item.action === 'Pull'
+                          ? 'tag-teal'
+                          : 'status-Submitted'
+                  }`}
+                >
+                  {item.action}
+                </span>
+                <div className="calendar-confirm-row-main">
+                  <div className="calendar-confirm-row-title">{item.title}</div>
+                  <div className="calendar-confirm-row-detail">{item.detail}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {state.error && (
+            <div role="alert" className="callout callout-danger" id="calendar-confirm-error">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <strong className="inline-icon-label">
+                  <AlertTriangle size={14} /> Calendar sync could not complete
+                </strong>
+                <span>{state.error}</span>
+                {state.showExternalBrowserLink && state.standaloneUrl && (
+                  <a
+                    href={state.standaloneUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-sm"
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    <ExternalLink size={12} /> Open in Browser Tab to Authorize
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button
+            type="button"
+            id="btn-cancel-calendar-confirm"
+            className="btn"
+            disabled={state.isBusy}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+
+          {state.isBusy ? (
+            <button type="button" className="btn btn-primary" disabled>
+              <Loader2 size={14} /> Syncing...
+            </button>
+          ) : !calendarConnected ? (
+            <GoogleAuthorizeButton
+              id="btn-confirm-calendar-sync"
+              onClick={onConfirm}
+              label={`Authorize & ${state.actionLabel.replace(/^Confirm\s*(?:&\s*)?/i, '').trim() || 'Confirm'}`}
+            />
+          ) : (
+            <button
+              type="button"
+              id="btn-confirm-calendar-sync"
+              className="btn btn-primary"
+              onClick={onConfirm}
+            >
+              {state.actionLabel}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

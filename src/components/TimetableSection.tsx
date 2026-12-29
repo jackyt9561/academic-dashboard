@@ -1,23 +1,33 @@
 import React, { useState } from 'react';
 import {
+  CalendarCheck2,
   CalendarClock,
+  CalendarPlus,
   Clock,
   LayoutGrid,
   List,
+  Loader2,
   MapPin,
   Pencil,
+  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import type { DayOfWeek, Subject, TimetableSlot } from '../types';
 import { layoutDaySlotsIntoColumns, pluralize } from '../utils/academicMath';
 import { useIsMobile } from '../utils/useIsMobile';
+import { GoogleAuthorizeButton } from '../services/googleAuth';
+import { getTimetableSlotSyncState } from '../services/googleCalendarSync';
 
 interface TimetableSectionProps {
   slots: TimetableSlot[];
   subjects: Subject[];
   compact?: boolean;
+  calendarConnected: boolean;
+  isCheckingCalendarSync: boolean;
   onEditSlotSubject: (slot: TimetableSlot) => void;
   onDeleteSlot: (id: string) => void;
+  onSyncAllTimetableWithCalendar: () => void;
+  onSyncSingleSlotWithCalendar: (slot: TimetableSlot) => void;
 }
 
 const ALL_DAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -34,8 +44,12 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
   slots,
   subjects,
   compact = false,
+  calendarConnected,
+  isCheckingCalendarSync,
   onEditSlotSubject,
   onDeleteSlot,
+  onSyncAllTimetableWithCalendar,
+  onSyncSingleSlotWithCalendar,
 }) => {
   const isMobile = useIsMobile();
   const [desktopViewMode, setDesktopViewMode] = useState<'grid' | 'list'>('grid');
@@ -44,12 +58,19 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
 
   const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
 
+  const findSlotSubject = (slot: TimetableSlot) =>
+    subjects.find((s) => s.id === slot.subjectId) ||
+    subjects.find((s) => s.code.toLowerCase() === slot.courseCode.toLowerCase());
+
   const getSlotTagClass = (slot: TimetableSlot) => {
-    const matched =
-      subjects.find((s) => s.id === slot.subjectId) ||
-      subjects.find((s) => s.code.toLowerCase() === slot.courseCode.toLowerCase());
+    const matched = findSlotSubject(slot);
     return `tag-${matched?.colorTag || 'sage'}`;
   };
+
+  const linkedCount = slots.filter((s) => Boolean(s.googleCalendarEventId)).length;
+  const needsPushCount = slots.filter(
+    (s) => getTimetableSlotSyncState(s, findSlotSubject(s)) === 'needs_push',
+  ).length;
 
   const showGrid = isMobile ? mobileViewMode === 'grid' : desktopViewMode === 'grid';
 
@@ -69,9 +90,58 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
           <span className="badge badge-mono tag-ochre">
             {pluralize(slots.length, 'weekly session')}
           </span>
+          {linkedCount > 0 && (
+            <span
+              className={`badge badge-mono ${
+                needsPushCount > 0 ? 'tag-amber' : 'status-Submitted'
+              }`}
+              title="Two-way synced with Google Calendar (name, venue, time & details)"
+            >
+              {needsPushCount > 0
+                ? `${linkedCount}/${slots.length} GCal · ${needsPushCount} changed`
+                : `${linkedCount}/${slots.length} GCal synced`}
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {slots.length > 0 &&
+            (!calendarConnected && linkedCount === 0 ? (
+              <GoogleAuthorizeButton
+                id="btn-timetable-gcal-sync"
+                size="sm"
+                disabled={isCheckingCalendarSync}
+                label={
+                  isCheckingCalendarSync
+                    ? 'Checking...'
+                    : isMobile
+                      ? 'Sync GCal'
+                      : 'Two-Way Sync Google Calendar'
+                }
+                onClick={onSyncAllTimetableWithCalendar}
+              />
+            ) : (
+              <button
+                type="button"
+                id="btn-timetable-gcal-sync"
+                className="btn btn-sm"
+                disabled={isCheckingCalendarSync}
+                onClick={onSyncAllTimetableWithCalendar}
+                title="Pull edits from Google Calendar and push local changes"
+              >
+                {isCheckingCalendarSync ? (
+                  <Loader2 size={13} />
+                ) : (
+                  <RefreshCw size={13} />
+                )}{' '}
+                {isCheckingCalendarSync
+                  ? 'Checking...'
+                  : isMobile
+                    ? 'Two-Way Sync'
+                    : 'Two-Way Sync Google Calendar'}
+              </button>
+            ))}
+
           {isMobile ? (
             <div className="segmented-tabs" role="tablist" aria-label="Mobile timetable view">
               <button
@@ -158,6 +228,7 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
             <div className="mobile-cards-list">
               {sortedMobileSlots.map((slot) => {
                 const venue = (slot.room || 'TBA').trim();
+                const syncState = getTimetableSlotSyncState(slot, findSlotSubject(slot));
                 return (
                   <article key={slot.id} className="mobile-record-card">
                     <div className="mobile-record-top">
@@ -168,9 +239,39 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                         <span className="badge status-Not-Started">
                           {slot.sessionType}
                         </span>
+                        {syncState !== 'unsynced' && (
+                          <span
+                            className={`badge ${
+                              syncState === 'synced' ? 'status-Submitted' : 'tag-amber'
+                            }`}
+                          >
+                            {syncState === 'synced' ? 'GCal' : 'Changed'}
+                          </span>
+                        )}
                       </div>
 
                       <div className="row-actions-compact">
+                        <button
+                          type="button"
+                          className={`btn btn-ghost btn-sm icon-only-btn ${
+                            syncState === 'synced'
+                              ? 'gcal-btn-synced'
+                              : syncState === 'needs_push'
+                                ? 'gcal-btn-update'
+                                : ''
+                          }`}
+                          aria-label={`Sync ${slot.courseCode} with Google Calendar`}
+                          title="Sync this class session with Google Calendar"
+                          onClick={() => onSyncSingleSlotWithCalendar(slot)}
+                        >
+                          {syncState === 'synced' ? (
+                            <CalendarCheck2 size={14} />
+                          ) : syncState === 'needs_push' ? (
+                            <RefreshCw size={14} />
+                          ) : (
+                            <CalendarPlus size={14} />
+                          )}
+                        </button>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
@@ -275,6 +376,7 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                     const colWidthPct = 100 / totalCols;
                     const leftCss = `calc(${colIndex * colWidthPct}% + 3px)`;
                     const widthCss = `calc(${colWidthPct}% - 6px)`;
+                    const syncState = getTimetableSlotSyncState(slot, findSlotSubject(slot));
 
                     return (
                       <div
@@ -288,16 +390,37 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                           width: widthCss,
                         }}
                         onClick={() => onEditSlotSubject(slot)}
-                        title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, Venue: ${venue}). Click to edit subject & schedule.`}
+                        title={`${slot.courseCode} — ${slot.courseTitle} (${slot.startTime}–${slot.endTime}, Venue: ${venue})${
+                          syncState === 'synced'
+                            ? ' · Synced with Google Calendar'
+                            : syncState === 'needs_push'
+                              ? ' · Local changes pending Google Calendar sync'
+                              : ''
+                        }. Click to edit subject & schedule.`}
                       >
                         <div
                           style={{
                             display: 'flex',
                             justifyContent: 'space-between',
+                            alignItems: 'center',
                             gap: 3,
                           }}
                         >
-                          <span className="tt-slot-code">{slot.courseCode}</span>
+                          <span className="tt-slot-code">
+                            {syncState !== 'unsynced' && (
+                              <span
+                                className={`tt-gcal-dot ${
+                                  syncState === 'needs_push' ? 'pending' : 'synced'
+                                }`}
+                                aria-label={
+                                  syncState === 'needs_push'
+                                    ? 'Pending Google Calendar sync'
+                                    : 'Synced with Google Calendar'
+                                }
+                              />
+                            )}
+                            {slot.courseCode}
+                          </span>
                           {totalCols === 1 && (
                             <span style={{ fontSize: 9.5, opacity: 0.82 }}>
                               {slot.sessionType}
@@ -349,13 +472,14 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                   <th>Subject</th>
                   <th>Session</th>
                   <th>Venue</th>
+                  <th>Google Calendar</th>
                   <th style={{ width: 84 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {slots.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="empty-state">
+                    <td colSpan={7} className="empty-state">
                       No class sessions scheduled yet. Use &ldquo;Add Subject&rdquo; (or
                       edit any subject) to add weekly class times and venues.
                     </td>
@@ -369,56 +493,90 @@ export const TimetableSection: React.FC<TimetableSectionProps> = ({
                         ? dDiff
                         : a.startTime.localeCompare(b.startTime);
                     })
-                    .map((slot) => (
-                      <tr key={slot.id}>
-                        <td>
-                          <strong>{slot.day}</strong>
-                        </td>
-                        <td
-                          style={{
-                            fontFamily: 'var(--font-mono)',
-                            fontSize: 12.5,
-                          }}
-                        >
-                          {slot.startTime} – {slot.endTime}
-                        </td>
-                        <td>
-                          <span
-                            className={`badge badge-mono ${getSlotTagClass(slot)}`}
-                            style={{ marginRight: 8 }}
+                    .map((slot) => {
+                      const syncState = getTimetableSlotSyncState(
+                        slot,
+                        findSlotSubject(slot),
+                      );
+                      return (
+                        <tr key={slot.id}>
+                          <td>
+                            <strong>{slot.day}</strong>
+                          </td>
+                          <td
+                            style={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: 12.5,
+                            }}
                           >
-                            {slot.courseCode}
-                          </span>
-                          <span>{slot.courseTitle}</span>
-                        </td>
-                        <td>
-                          <span className="badge status-Not-Started">
-                            {slot.sessionType}
-                          </span>
-                        </td>
-                        <td>{(slot.room || 'TBA').trim()}</td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 4 }}>
+                            {slot.startTime} – {slot.endTime}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge badge-mono ${getSlotTagClass(slot)}`}
+                              style={{ marginRight: 8 }}
+                            >
+                              {slot.courseCode}
+                            </span>
+                            <span>{slot.courseTitle}</span>
+                          </td>
+                          <td>
+                            <span className="badge status-Not-Started">
+                              {slot.sessionType}
+                            </span>
+                          </td>
+                          <td>{(slot.room || 'TBA').trim()}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
                             <button
                               type="button"
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`Edit ${slot.courseCode} schedule`}
-                              onClick={() => onEditSlotSubject(slot)}
+                              className={`btn btn-sm gcal-action-btn ${
+                                syncState === 'synced'
+                                  ? 'gcal-btn-synced'
+                                  : syncState === 'needs_push'
+                                    ? 'gcal-btn-update'
+                                    : ''
+                              }`}
+                              onClick={() => onSyncSingleSlotWithCalendar(slot)}
+                              title="Sync this class session two-way with Google Calendar"
                             >
-                              <Pencil size={12} /> Edit
+                              {syncState === 'synced' ? (
+                                <>
+                                  <CalendarCheck2 size={11} /> Synced
+                                </>
+                              ) : syncState === 'needs_push' ? (
+                                <>
+                                  <RefreshCw size={11} /> Needs Sync
+                                </>
+                              ) : (
+                                <>
+                                  <CalendarPlus size={11} /> Add to GCal
+                                </>
+                              )}
                             </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`Delete ${slot.courseCode} session`}
-                              onClick={() => onDeleteSlot(slot.id)}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label={`Edit ${slot.courseCode} schedule`}
+                                onClick={() => onEditSlotSubject(slot)}
+                              >
+                                <Pencil size={12} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label={`Delete ${slot.courseCode} session`}
+                                onClick={() => onDeleteSlot(slot.id)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                 )}
               </tbody>
             </table>

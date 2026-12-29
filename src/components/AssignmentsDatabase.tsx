@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CalendarCheck2,
+  CalendarPlus,
   ClipboardList,
+  ExternalLink,
   Filter,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   User,
   Users,
@@ -16,6 +20,7 @@ import type {
 } from '../types';
 import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
 import { useIsMobile } from '../utils/useIsMobile';
+import { getAssignmentCalendarSyncState } from '../services/googleCalendarSync';
 
 interface AssignmentsDatabaseProps {
   assignments: AssignmentItem[];
@@ -25,6 +30,7 @@ interface AssignmentsDatabaseProps {
   onEditAssignment: (item: AssignmentItem) => void;
   onUpdateAssignment: (id: string, patch: Partial<AssignmentItem>) => void;
   onDeleteAssignment: (id: string) => void;
+  onSyncAssignmentsToCalendar: (items: AssignmentItem[]) => void;
 }
 
 const STATUS_OPTIONS: AssignmentStatus[] = [
@@ -44,6 +50,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
   onEditAssignment,
   onUpdateAssignment,
   onDeleteAssignment,
+  onSyncAssignmentsToCalendar,
 }) => {
   const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
@@ -79,6 +86,11 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
       });
   }, [assignments, subjects, search, subjectFilter, statusFilter, urgencyFilter]);
 
+  const syncableOpenAssignments = useMemo(
+    () => assignments.filter((a) => a.status !== 'Submitted' && Boolean(a.pushDate)),
+    [assignments],
+  );
+
   return (
     <section className="section-block" id="assignments-db-section">
       <div className="section-header">
@@ -90,14 +102,28 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          id="btn-add-assignment-db"
-          onClick={onAddAssignment}
-        >
-          <Plus size={13} /> Add Assignment
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {syncableOpenAssignments.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              id="btn-sync-assignments-gcal"
+              title="Adds 1-week, 3-day & 1-day Google Calendar reminders"
+              onClick={() => onSyncAssignmentsToCalendar(syncableOpenAssignments)}
+            >
+              <CalendarPlus size={13} />{' '}
+              {isMobile ? 'Sync Deadlines' : 'Sync Deadlines to Google Calendar'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            id="btn-add-assignment-db"
+            onClick={onAddAssignment}
+          >
+            <Plus size={13} /> Add Assignment
+          </button>
+        </div>
       </div>
 
       {isMobile ? (
@@ -219,6 +245,32 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                       </div>
 
                       <div className="row-actions-compact">
+                        {item.pushDate && (() => {
+                          const syncState = getAssignmentCalendarSyncState(item, sub);
+                          return (
+                            <button
+                              type="button"
+                              className={`btn btn-ghost btn-sm icon-only-btn ${
+                                syncState === 'synced'
+                                  ? 'gcal-btn-synced'
+                                  : syncState === 'needs_update'
+                                    ? 'gcal-btn-update'
+                                    : ''
+                              }`}
+                              aria-label={`Sync ${item.title} to Google Calendar`}
+                              title="Add or update deadline in Google Calendar (1w, 3d, 1d reminders)"
+                              onClick={() => onSyncAssignmentsToCalendar([item])}
+                            >
+                              {syncState === 'synced' ? (
+                                <CalendarCheck2 size={14} />
+                              ) : syncState === 'needs_update' ? (
+                                <RefreshCw size={14} />
+                              ) : (
+                                <CalendarPlus size={14} />
+                              )}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
@@ -431,13 +483,14 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                   <th>Status</th>
                   <th style={{ textAlign: 'right' }}>Weight</th>
                   <th style={{ textAlign: 'right' }}>Score</th>
+                  <th>Calendar</th>
                   <th style={{ width: 58 }}></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="empty-state">
+                    <td colSpan={12} className="empty-state">
                       No matching assignments or projects found.
                     </td>
                   </tr>
@@ -450,6 +503,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                       item.status === 'Submitted',
                       now,
                     );
+                    const syncState = getAssignmentCalendarSyncState(item, sub);
 
                     const countdownClass =
                       countdown.tone === 'overdue' || countdown.tone === 'urgent'
@@ -586,6 +640,49 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                               })
                             }
                           />
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div className="gcal-cell-group">
+                            <button
+                              type="button"
+                              className={`btn btn-sm gcal-action-btn ${
+                                syncState === 'synced'
+                                  ? 'gcal-btn-synced'
+                                  : syncState === 'needs_update'
+                                    ? 'gcal-btn-update'
+                                    : ''
+                              }`}
+                              disabled={!item.pushDate}
+                              onClick={() => onSyncAssignmentsToCalendar([item])}
+                              title="Add or update deadline in Google Calendar (1w, 3d, 1d reminders)"
+                            >
+                              {syncState === 'synced' ? (
+                                <>
+                                  <CalendarCheck2 size={11} /> Synced
+                                </>
+                              ) : syncState === 'needs_update' ? (
+                                <>
+                                  <RefreshCw size={11} /> Update
+                                </>
+                              ) : (
+                                <>
+                                  <CalendarPlus size={11} /> GCal
+                                </>
+                              )}
+                            </button>
+                            {item.googleCalendarHtmlLink && (
+                              <a
+                                href={item.googleCalendarHtmlLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-ghost btn-sm icon-only-btn"
+                                aria-label={`Open ${item.title} in Google Calendar`}
+                                title="Open in Google Calendar"
+                              >
+                                <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <div className="row-actions-compact">

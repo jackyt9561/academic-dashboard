@@ -33,6 +33,8 @@ jobs:
 
       - name: Build static site
         run: npm run build
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '450755693349-dtpnh4j2dg3glakb2d5m1mljdp03ehvk.apps.googleusercontent.com' }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

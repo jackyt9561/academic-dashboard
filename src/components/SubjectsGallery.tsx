@@ -34,6 +34,7 @@ interface SubjectsGalleryProps {
   onEditSubject: (subject: Subject) => void;
   onUpdateSubjectTarget: (subjectId: string, targetGrade: number) => void;
   onOpenWeightsManager: (subjectId: string) => void;
+  onOpenSubjectPeek: (subject: Subject, kind: 'assignments' | 'exams') => void;
 }
 
 export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
@@ -46,6 +47,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
   onEditSubject,
   onUpdateSubjectTarget,
   onOpenWeightsManager,
+  onOpenSubjectPeek,
 }) => {
   const totalCredits = subjects.reduce((acc, s) => acc + (s.credits || 0), 0);
 
@@ -355,8 +357,24 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                   )}
 
                   <div className="subject-stats-row">
-                    <span>{pluralize(pendingTasks, 'open assignment')}</span>
-                    <span>{pluralize(upcomingExams, 'upcoming exam')}</span>
+                    <button
+                      type="button"
+                      id={`btn-peek-assignments-${sub.id}`}
+                      className="subject-stat-trigger"
+                      onClick={() => onOpenSubjectPeek(sub, 'assignments')}
+                      title={`View open assignments for ${sub.code} sorted by closest due date`}
+                    >
+                      {pluralize(pendingTasks, 'open assignment')}
+                    </button>
+                    <button
+                      type="button"
+                      id={`btn-peek-exams-${sub.id}`}
+                      className="subject-stat-trigger"
+                      onClick={() => onOpenSubjectPeek(sub, 'exams')}
+                      title={`View upcoming tests & exams for ${sub.code} sorted by closest date`}
+                    >
+                      {pluralize(upcomingExams, 'upcoming exam')}
+                    </button>
                   </div>
                 </div>
               </article>

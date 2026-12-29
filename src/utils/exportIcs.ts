@@ -143,6 +143,21 @@ export function generateSemesterIcsContent(
       `DESCRIPTION:${escapeIcsText(
         `${asg.workType} Assignment · Weight: ${asg.scoreWeight}% · Urgency: ${asg.urgency} · Status: ${asg.status}`,
       )}`,
+      'BEGIN:VALARM',
+      'TRIGGER:-P7D',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(`Reminder (1 week): ${labeledTitle} due`)}`,
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'TRIGGER:-P3D',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(`Reminder (3 days): ${labeledTitle} due`)}`,
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'TRIGGER:-P1D',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText(`Reminder (1 day): ${labeledTitle} due`)}`,
+      'END:VALARM',
       'END:VEVENT',
     );
   }

@@ -53,6 +53,15 @@ export interface TimetableSlot {
   endTime: string;   // "11:20"
   room: string;
   instructor?: string;
+  notes?: string;
+  localUpdatedAt?: string;
+  googleCalendarEventId?: string;
+  googleCalendarHtmlLink?: string;
+  googleCalendarAnchorDate?: string; // YYYY-MM-DD
+  googleCalendarRecurrenceWeeks?: number;
+  googleCalendarLastSyncedAt?: string;
+  googleCalendarRemoteUpdated?: string;
+  googleCalendarSyncHash?: string;
 }
 
 export interface AssignmentItem {
@@ -69,6 +78,10 @@ export interface AssignmentItem {
   earnedScore: number | null; // out of maxScore
   maxScore: number; // supports custom max points e.g. 20, 50, 100
   notes?: string;
+  googleCalendarEventId?: string;
+  googleCalendarHtmlLink?: string;
+  googleCalendarSyncedAt?: string;
+  googleCalendarSyncHash?: string;
 }
 
 export interface ExamItem {

@@ -188,18 +188,27 @@ export const SubjectModal: React.FC<{
       notes: notes.trim(),
     };
 
-    const savedSlots: TimetableSlot[] = sessions.map((row) => ({
-      id: row.id || createId('tt'),
-      subjectId,
-      courseCode: normalizedCode,
-      courseTitle: normalizedName,
-      sessionType: row.sessionType,
-      day: row.day,
-      startTime: row.startTime,
-      endTime: row.endTime,
-      room: row.room.trim() || 'TBA',
-      instructor: normalizedInstructor || undefined,
-    }));
+    const existingSlotById = new Map(initialSlots.map((s) => [s.id, s]));
+    const nowIso = new Date().toISOString();
+
+    const savedSlots: TimetableSlot[] = sessions.map((row) => {
+      const existingSlot = existingSlotById.get(row.id);
+      return {
+        ...(existingSlot || {}),
+        id: row.id || createId('tt'),
+        subjectId,
+        courseCode: normalizedCode,
+        courseTitle: normalizedName,
+        sessionType: row.sessionType,
+        day: row.day,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        room: row.room.trim() || 'TBA',
+        instructor: normalizedInstructor || undefined,
+        notes: existingSlot?.notes ?? (notes.trim() || undefined),
+        localUpdatedAt: nowIso,
+      };
+    });
 
     onSave(savedSubject, savedSlots, Boolean(editing));
     onClose();
@@ -609,6 +618,7 @@ export const SubjectModal: React.FC<{
 /* 2. Assignment / Project Modal (with Due Date label, Custom Max Score, & >100% Weight Guard) */
 export const AssignmentModal: React.FC<{
   editing: AssignmentItem | null;
+  defaultSubjectId?: string;
   subjects: Subject[];
   existingAssignments: AssignmentItem[];
   existingExams: ExamItem[];
@@ -616,6 +626,7 @@ export const AssignmentModal: React.FC<{
   onSave: (item: AssignmentItem, isEdit: boolean) => void;
 }> = ({
   editing,
+  defaultSubjectId,
   subjects,
   existingAssignments,
   existingExams,
@@ -624,7 +635,7 @@ export const AssignmentModal: React.FC<{
 }) => {
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing ? editing.subjectId : subjects[0]?.id || '',
+    editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
   );
   const [workType, setWorkType] = useState<AssignmentWorkType>(
     editing?.workType || 'Individual',
@@ -665,6 +676,7 @@ export const AssignmentModal: React.FC<{
 
     onSave(
       {
+        ...(editing || {}),
         id: editing?.id || createId('asg'),
         subjectId,
         title: title.trim(),
@@ -918,6 +930,7 @@ export const AssignmentModal: React.FC<{
 /* 3. Test / Exam Modal (with Custom Max Points & >100% Weight Guard) */
 export const ExamModal: React.FC<{
   editing: ExamItem | null;
+  defaultSubjectId?: string;
   subjects: Subject[];
   existingAssignments: AssignmentItem[];
   existingExams: ExamItem[];
@@ -925,6 +938,7 @@ export const ExamModal: React.FC<{
   onSave: (exam: ExamItem, isEdit: boolean) => void;
 }> = ({
   editing,
+  defaultSubjectId,
   subjects,
   existingAssignments,
   existingExams,
@@ -933,7 +947,7 @@ export const ExamModal: React.FC<{
 }) => {
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing ? editing.subjectId : subjects[0]?.id || '',
+    editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
   );
   const [examType, setExamType] = useState<ExamType>(editing?.examType || 'Midterm');
   const [date, setDate] = useState(editing?.date || toISODateOffset(14));
