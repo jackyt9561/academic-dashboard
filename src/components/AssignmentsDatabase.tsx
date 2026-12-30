@@ -21,6 +21,12 @@ import type {
 import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
 import { useIsMobile } from '../utils/useIsMobile';
 import { getAssignmentCalendarSyncState } from '../services/googleCalendarSync';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatAssignmentStatus,
+  formatUrgency,
+  formatWorkType,
+} from '../i18n/translations';
 
 interface AssignmentsDatabaseProps {
   assignments: AssignmentItem[];
@@ -52,6 +58,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
   onDeleteAssignment,
   onSyncAssignmentsToCalendar,
 }) => {
+  const { lang, t } = useLanguage();
   const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('ALL');
@@ -74,7 +81,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
           const q = search.toLowerCase();
           const sub = subjects.find((s) => s.id === a.subjectId);
           const hay =
-            `${a.title} ${a.workType} ${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
+            `${a.title} ${a.workType} ${formatWorkType(a.workType, lang)} ${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -84,7 +91,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
         if (a.status !== 'Submitted' && b.status === 'Submitted') return -1;
         return a.pushDate.localeCompare(b.pushDate);
       });
-  }, [assignments, subjects, search, subjectFilter, statusFilter, urgencyFilter]);
+  }, [assignments, subjects, search, subjectFilter, statusFilter, urgencyFilter, lang]);
 
   const syncableOpenAssignments = useMemo(
     () => assignments.filter((a) => a.status !== 'Submitted' && Boolean(a.pushDate)),
@@ -96,9 +103,11 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <ClipboardList size={18} />
-          <h2 className="section-title">Assignments & Projects</h2>
+          <h2 className="section-title">{t.assignments.title}</h2>
           <span className="badge badge-mono tag-ochre">
-            {assignments.filter((a) => a.status !== 'Submitted').length} active
+            {t.assignments.activeCount(
+              assignments.filter((a) => a.status !== 'Submitted').length,
+            )}
           </span>
         </div>
 
@@ -108,11 +117,13 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
               type="button"
               className="btn btn-sm"
               id="btn-sync-assignments-gcal"
-              title="Adds 1-week, 3-day & 1-day Google Calendar reminders"
+              title={t.assignments.syncDeadlinesTitle}
               onClick={() => onSyncAssignmentsToCalendar(syncableOpenAssignments)}
             >
               <CalendarPlus size={13} />{' '}
-              {isMobile ? 'Sync Deadlines' : 'Sync Deadlines to Google Calendar'}
+              {isMobile
+                ? t.assignments.syncDeadlinesMobile
+                : t.assignments.syncDeadlinesDesktop}
             </button>
           )}
           <button
@@ -121,7 +132,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
             id="btn-add-assignment-db"
             onClick={onAddAssignment}
           >
-            <Plus size={13} /> Add Assignment
+            <Plus size={13} /> {t.assignments.addBtn}
           </button>
         </div>
       </div>
@@ -134,7 +145,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
               id="assignments-search-input"
               className="input-control"
               style={{ flex: 1 }}
-              placeholder="Search tasks or course..."
+              placeholder={t.assignments.searchMobile}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -145,7 +156,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
               onClick={() => setMobileFiltersOpen((v) => !v)}
             >
               <Filter size={13} />
-              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+              {t.assignments.filtersBtn(activeFilterCount)}
             </button>
           </div>
 
@@ -157,7 +168,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
               >
-                <option value="ALL">All Subjects</option>
+                <option value="ALL">{t.common.allSubjects}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -172,10 +183,10 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                   value={urgencyFilter}
                   onChange={(e) => setUrgencyFilter(e.target.value)}
                 >
-                  <option value="ALL">All Urgencies</option>
+                  <option value="ALL">{t.assignments.allUrgencies}</option>
                   {URGENCY_OPTIONS.map((u) => (
                     <option key={u} value={u}>
-                      Urgency: {u}
+                      {t.assignments.urgencyOption(formatUrgency(u, lang))}
                     </option>
                   ))}
                 </select>
@@ -186,10 +197,10 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
-                  <option value="ALL">All Statuses</option>
+                  <option value="ALL">{t.assignments.allStatuses}</option>
                   {STATUS_OPTIONS.map((st) => (
                     <option key={st} value={st}>
-                      {st}
+                      {formatAssignmentStatus(st, lang)}
                     </option>
                   ))}
                 </select>
@@ -198,9 +209,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
           )}
 
           {filtered.length === 0 ? (
-            <div className="db-container empty-state">
-              No matching assignments or projects found.
-            </div>
+            <div className="db-container empty-state">{t.assignments.empty}</div>
           ) : (
             <div className="mobile-cards-list">
               {filtered.map((item) => {
@@ -210,6 +219,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                   item.dueTime,
                   item.status === 'Submitted',
                   now,
+                  lang,
                 );
                 const countdownClass =
                   countdown.tone === 'overdue' || countdown.tone === 'urgent'
@@ -229,7 +239,9 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             {sub.code}
                           </span>
                         ) : (
-                          <span className="badge status-Not-Started">Unassigned</span>
+                          <span className="badge status-Not-Started">
+                            {t.common.unassigned}
+                          </span>
                         )}
                         <span className="badge status-Not-Started">
                           {item.workType === 'Group' ? (
@@ -237,7 +249,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           ) : (
                             <User size={11} />
                           )}
-                          {item.workType}
+                          {formatWorkType(item.workType, lang)}
                         </span>
                         <span className={`badge badge-mono ${countdownClass}`}>
                           {countdown.label}
@@ -257,8 +269,8 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                                     ? 'gcal-btn-update'
                                     : ''
                               }`}
-                              aria-label={`Sync ${item.title} to Google Calendar`}
-                              title="Add or update deadline in Google Calendar (1w, 3d, 1d reminders)"
+                              aria-label={t.assignments.syncItemAria(item.title)}
+                              title={t.assignments.gcalTitle}
                               onClick={() => onSyncAssignmentsToCalendar([item])}
                             >
                               {syncState === 'synced' ? (
@@ -274,7 +286,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
-                          aria-label={`Edit ${item.title}`}
+                          aria-label={t.assignments.editAria(item.title)}
                           onClick={() => onEditAssignment(item)}
                         >
                           <Pencil size={14} />
@@ -282,7 +294,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
-                          aria-label={`Delete ${item.title}`}
+                          aria-label={t.assignments.deleteAria(item.title)}
                           onClick={() => onDeleteAssignment(item.id)}
                         >
                           <Trash2 size={14} />
@@ -293,16 +305,20 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                     <div className="mobile-record-title">{item.title}</div>
 
                     <div className="mobile-record-sub">
-                      <span>Due {formatShortDate(item.pushDate)}</span>
+                      <span>
+                        {t.assignments.dueLabel(formatShortDate(item.pushDate, lang))}
+                      </span>
                       <span>·</span>
-                      <span>Posted {formatShortDate(item.postDate)}</span>
+                      <span>
+                        {t.assignments.postedLabel(formatShortDate(item.postDate, lang))}
+                      </span>
                     </div>
 
                     <div className="mobile-record-controls">
                       <label className="mobile-control-field">
-                        <span>Status</span>
+                        <span>{t.assignments.colStatus}</span>
                         <select
-                          aria-label={`Status for ${item.title}`}
+                          aria-label={t.assignments.statusAria(item.title)}
                           className={`select-control status-${item.status.replace(/\s+/g, '-')}`}
                           value={item.status}
                           onChange={(e) =>
@@ -313,16 +329,16 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                         >
                           {STATUS_OPTIONS.map((st) => (
                             <option key={st} value={st}>
-                              {st}
+                              {formatAssignmentStatus(st, lang)}
                             </option>
                           ))}
                         </select>
                       </label>
 
                       <label className="mobile-control-field">
-                        <span>Urgency</span>
+                        <span>{t.assignments.colUrgency}</span>
                         <select
-                          aria-label={`Urgency for ${item.title}`}
+                          aria-label={t.assignments.urgencyAria(item.title)}
                           className={`select-control urgency-${item.urgency}`}
                           value={item.urgency}
                           onChange={(e) =>
@@ -333,7 +349,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                         >
                           {URGENCY_OPTIONS.map((u) => (
                             <option key={u} value={u}>
-                              {u}
+                              {formatUrgency(u, lang)}
                             </option>
                           ))}
                         </select>
@@ -342,14 +358,14 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
 
                     <div className="mobile-grade-strip">
                       <div className="mobile-grade-item">
-                        <span>Weight</span>
+                        <span>{t.assignments.colWeight}</span>
                         <div className="mobile-grade-inputs">
                           <input
                             type="number"
                             min={0}
                             max={100}
                             step={0.5}
-                            aria-label={`Score weight for ${item.title}`}
+                            aria-label={t.assignments.weightAria(item.title)}
                             className="inline-number-input"
                             style={{ width: 54 }}
                             value={item.scoreWeight}
@@ -364,14 +380,14 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                       </div>
 
                       <div className="mobile-grade-item">
-                        <span>Score</span>
+                        <span>{t.assignments.colScore}</span>
                         <div className="mobile-grade-inputs">
                           <input
                             type="number"
                             min={0}
                             step={0.5}
                             placeholder="—"
-                            aria-label={`Earned score for ${item.title}`}
+                            aria-label={t.assignments.earnedAria(item.title)}
                             className="inline-number-input"
                             style={{ width: 54 }}
                             value={item.earnedScore ?? ''}
@@ -388,7 +404,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             type="number"
                             min={1}
                             step={1}
-                            aria-label={`Max score for ${item.title}`}
+                            aria-label={t.assignments.maxAria(item.title)}
                             className="inline-number-input"
                             style={{ width: 52 }}
                             value={item.maxScore}
@@ -415,7 +431,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 type="search"
                 id="assignments-search-input"
                 className="input-control"
-                placeholder="Filter assignments or course..."
+                placeholder={t.assignments.searchDesktop}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 style={{ minWidth: 185 }}
@@ -427,7 +443,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
               >
-                <option value="ALL">All Subjects</option>
+                <option value="ALL">{t.common.allSubjects}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code}
@@ -441,10 +457,10 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 value={urgencyFilter}
                 onChange={(e) => setUrgencyFilter(e.target.value)}
               >
-                <option value="ALL">All Urgencies</option>
+                <option value="ALL">{t.assignments.allUrgencies}</option>
                 {URGENCY_OPTIONS.map((u) => (
                   <option key={u} value={u}>
-                    Urgency: {u}
+                    {t.assignments.urgencyOption(formatUrgency(u, lang))}
                   </option>
                 ))}
               </select>
@@ -455,17 +471,17 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <option value="ALL">All Statuses</option>
+                <option value="ALL">{t.assignments.allStatuses}</option>
                 {STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
-                    {st}
+                    {formatAssignmentStatus(st, lang)}
                   </option>
                 ))}
               </select>
             </div>
 
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Click Weight or Score / Max directly in the table to edit inline.
+              {t.assignments.inlineHint}
             </span>
           </div>
 
@@ -473,17 +489,17 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
             <table className="notion-table notion-table-compact">
               <thead>
                 <tr>
-                  <th>Assignment / Project</th>
-                  <th>Type</th>
-                  <th>Subject</th>
-                  <th>Post Date</th>
-                  <th>Due Date</th>
-                  <th>Time Remaining</th>
-                  <th>Urgency</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Weight</th>
-                  <th style={{ textAlign: 'right' }}>Score</th>
-                  <th>Calendar</th>
+                  <th>{t.assignments.colTitle}</th>
+                  <th>{t.assignments.colType}</th>
+                  <th>{t.assignments.colSubject}</th>
+                  <th>{t.assignments.colPostDate}</th>
+                  <th>{t.assignments.colDueDate}</th>
+                  <th>{t.assignments.colTimeRemaining}</th>
+                  <th>{t.assignments.colUrgency}</th>
+                  <th>{t.assignments.colStatus}</th>
+                  <th style={{ textAlign: 'right' }}>{t.assignments.colWeight}</th>
+                  <th style={{ textAlign: 'right' }}>{t.assignments.colScore}</th>
+                  <th>{t.assignments.colCalendar}</th>
                   <th style={{ width: 58 }}></th>
                 </tr>
               </thead>
@@ -491,7 +507,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={12} className="empty-state">
-                      No matching assignments or projects found.
+                      {t.assignments.empty}
                     </td>
                   </tr>
                 ) : (
@@ -502,6 +518,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                       item.dueTime,
                       item.status === 'Submitted',
                       now,
+                      lang,
                     );
                     const syncState = getAssignmentCalendarSyncState(item, sub);
 
@@ -524,7 +541,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             ) : (
                               <User size={11} />
                             )}
-                            {item.workType}
+                            {formatWorkType(item.workType, lang)}
                           </span>
                         </td>
                         <td>
@@ -533,7 +550,9 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                               {sub.code}
                             </span>
                           ) : (
-                            <span className="badge status-Not-Started">Unassigned</span>
+                            <span className="badge status-Not-Started">
+                              {t.common.unassigned}
+                            </span>
                           )}
                         </td>
                         <td
@@ -542,10 +561,10 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             color: 'var(--text-secondary)',
                           }}
                         >
-                          {formatShortDate(item.postDate)}
+                          {formatShortDate(item.postDate, lang)}
                         </td>
                         <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
-                          {formatShortDate(item.pushDate)}
+                          {formatShortDate(item.pushDate, lang)}
                         </td>
                         <td>
                           <span className={`badge badge-mono ${countdownClass}`}>
@@ -554,7 +573,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                         </td>
                         <td>
                           <select
-                            aria-label={`Urgency for ${item.title}`}
+                            aria-label={t.assignments.urgencyAria(item.title)}
                             className={`inline-select urgency-${item.urgency}`}
                             value={item.urgency}
                             onChange={(e) =>
@@ -565,14 +584,14 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           >
                             {URGENCY_OPTIONS.map((u) => (
                               <option key={u} value={u}>
-                                {u}
+                                {formatUrgency(u, lang)}
                               </option>
                             ))}
                           </select>
                         </td>
                         <td>
                           <select
-                            aria-label={`Status for ${item.title}`}
+                            aria-label={t.assignments.statusAria(item.title)}
                             className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
                             value={item.status}
                             onChange={(e) =>
@@ -583,7 +602,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           >
                             {STATUS_OPTIONS.map((st) => (
                               <option key={st} value={st}>
-                                {st}
+                                {formatAssignmentStatus(st, lang)}
                               </option>
                             ))}
                           </select>
@@ -594,7 +613,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             min={0}
                             max={100}
                             step={0.5}
-                            aria-label={`Score weight for ${item.title}`}
+                            aria-label={t.assignments.weightAria(item.title)}
                             className="inline-number-input inline-num-compact"
                             value={item.scoreWeight}
                             onChange={(e) =>
@@ -613,7 +632,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             min={0}
                             step={0.5}
                             placeholder="—"
-                            aria-label={`Earned score for ${item.title}`}
+                            aria-label={t.assignments.earnedAria(item.title)}
                             className="inline-number-input inline-num-compact"
                             value={item.earnedScore ?? ''}
                             onChange={(e) => {
@@ -631,7 +650,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             type="number"
                             min={1}
                             step={1}
-                            aria-label={`Max score for ${item.title}`}
+                            aria-label={t.assignments.maxAria(item.title)}
                             className="inline-number-input inline-num-max"
                             value={item.maxScore}
                             onChange={(e) =>
@@ -654,19 +673,22 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                               }`}
                               disabled={!item.pushDate}
                               onClick={() => onSyncAssignmentsToCalendar([item])}
-                              title="Add or update deadline in Google Calendar (1w, 3d, 1d reminders)"
+                              title={t.assignments.gcalTitle}
                             >
                               {syncState === 'synced' ? (
                                 <>
-                                  <CalendarCheck2 size={11} /> Synced
+                                  <CalendarCheck2 size={11} />{' '}
+                                  {t.assignments.gcalSynced}
                                 </>
                               ) : syncState === 'needs_update' ? (
                                 <>
-                                  <RefreshCw size={11} /> Update
+                                  <RefreshCw size={11} />{' '}
+                                  {t.assignments.gcalUpdate}
                                 </>
                               ) : (
                                 <>
-                                  <CalendarPlus size={11} /> GCal
+                                  <CalendarPlus size={11} />{' '}
+                                  {t.assignments.gcalAdd}
                                 </>
                               )}
                             </button>
@@ -676,8 +698,8 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="btn btn-ghost btn-sm icon-only-btn"
-                                aria-label={`Open ${item.title} in Google Calendar`}
-                                title="Open in Google Calendar"
+                                aria-label={t.assignments.openInGcalAria(item.title)}
+                                title={t.assignments.openInGcal}
                               >
                                 <ExternalLink size={11} />
                               </a>
@@ -689,7 +711,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm icon-only-btn"
-                              aria-label={`Edit ${item.title}`}
+                              aria-label={t.assignments.editAria(item.title)}
                               onClick={() => onEditAssignment(item)}
                             >
                               <Pencil size={13} />
@@ -697,7 +719,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm icon-only-btn"
-                              aria-label={`Delete ${item.title}`}
+                              aria-label={t.assignments.deleteAria(item.title)}
                               onClick={() => onDeleteAssignment(item.id)}
                             >
                               <Trash2 size={13} />

@@ -12,12 +12,22 @@ import {
 import type {
   ActivityItem,
   AssignmentItem,
+  DayOfWeek,
   ExamItem,
   InternshipApplication,
   Subject,
 } from '../types';
 import { formatShortDate, prefixWithSubjectCode } from '../utils/academicMath';
 import { useIsMobile } from '../utils/useIsMobile';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatActivityCategory,
+  formatCalendarEntryKind,
+  formatDayOfWeek,
+  formatExamType,
+  formatInternshipStage,
+  formatWorkType,
+} from '../i18n/translations';
 
 interface DueDateCalendarProps {
   assignments: AssignmentItem[];
@@ -44,8 +54,7 @@ interface CalendarEntry {
   done: boolean;
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const SHORT_WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAYS_SUN_FIRST: DayOfWeek[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function formatISO(year: number, monthZero: number, day: number): string {
   return `${year}-${String(monthZero + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -64,6 +73,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
   onDeleteActivity,
   onExportIcs,
 }) => {
+  const { lang, t } = useLanguage();
   const isMobile = useIsMobile();
   const todayISO = formatISO(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -83,7 +93,10 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: prefixWithSubjectCode(sub?.code, a.title),
         kind: 'assignment',
         badgeClass: a.status === 'Submitted' ? 'status-Submitted' : 'urgency-High',
-        meta: `Assignment Due (${a.workType}) · ${a.scoreWeight}% weight`,
+        meta: t.calendar.metaAssignment(
+          formatWorkType(a.workType, lang),
+          a.scoreWeight,
+        ),
         done: a.status === 'Submitted',
       });
     }
@@ -97,7 +110,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: prefixWithSubjectCode(sub?.code, ex.title),
         kind: 'exam',
         badgeClass: 'tag-amber',
-        meta: `${ex.examType} · ${ex.startTime || ''} ${ex.venue ? `@ ${ex.venue}` : ''}`,
+        meta: `${formatExamType(ex.examType, lang)} · ${ex.startTime || ''} ${ex.venue ? `@ ${ex.venue}` : ''}`,
         done: ex.status === 'Completed',
       });
     }
@@ -111,7 +124,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: act.title,
         kind: 'activity',
         badgeClass: 'tag-teal',
-        meta: `${act.category}${act.time ? ` · ${act.time}` : ''}${act.location ? ` · ${act.location}` : ''}`,
+        meta: `${formatActivityCategory(act.category, lang)}${act.time ? ` · ${act.time}` : ''}${act.location ? ` · ${act.location}` : ''}`,
         done: act.completed,
       });
     }
@@ -124,15 +137,13 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         title: `${intr.company} — ${intr.role}`,
         kind: 'internship',
         badgeClass: 'tag-slate',
-        meta: `Application Deadline · Stage: ${
-          intr.stage === 'OA' ? 'Online Assessment (OA)' : intr.stage
-        }`,
+        meta: t.calendar.metaInternship(formatInternshipStage(intr.stage, lang)),
         done: intr.stage === 'Offer',
       });
     }
 
     return list;
-  }, [assignments, exams, activities, internships, subjects]);
+  }, [assignments, exams, activities, internships, subjects, lang, t]);
 
   const entriesByDate = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
@@ -183,10 +194,13 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
     return cells;
   }, [cursorYear, cursorMonth]);
 
-  const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const monthLabel =
+    lang === 'zh-HK'
+      ? `${cursorYear}年${cursorMonth + 1}月`
+      : new Date(cursorYear, cursorMonth, 1).toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        });
 
   const handlePrevMonth = () => {
     if (cursorMonth === 0) {
@@ -219,11 +233,9 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <CalendarDays size={18} />
-          <h2 className="section-title">Deadlines & Activities Calendar</h2>
+          <h2 className="section-title">{t.calendar.title}</h2>
           {!isMobile && (
-            <span className="section-subtitle">
-              Assignment due dates, exams, activities & application deadlines
-            </span>
+            <span className="section-subtitle">{t.calendar.subtitle}</span>
           )}
         </div>
 
@@ -234,7 +246,8 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
             id="btn-export-ics-calendar"
             onClick={onExportIcs}
           >
-            <CalendarPlus size={13} /> {isMobile ? '.ics' : 'Export .ics Calendar'}
+            <CalendarPlus size={13} />{' '}
+            {isMobile ? t.calendar.exportIcsMobile : t.calendar.exportIcsDesktop}
           </button>
           <button
             type="button"
@@ -242,7 +255,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
             id="btn-add-activity-calendar"
             onClick={() => onAddActivityOnDate(selectedISO)}
           >
-            <Plus size={13} /> Add Activity
+            <Plus size={13} /> {t.calendar.addActivity}
           </button>
         </div>
       </div>
@@ -255,18 +268,18 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Previous month"
+                aria-label={t.calendar.prevMonthAria}
                 onClick={handlePrevMonth}
               >
                 <ChevronLeft size={14} />
               </button>
               <button type="button" className="btn btn-sm" onClick={handleJumpToday}>
-                Today
+                {t.common.today}
               </button>
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Next month"
+                aria-label={t.calendar.nextMonthAria}
                 onClick={handleNextMonth}
               >
                 <ChevronRight size={14} />
@@ -275,17 +288,17 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-            <span className="badge urgency-High">Task</span>
-            <span className="badge tag-amber">Exam</span>
-            <span className="badge tag-teal">Activity</span>
-            <span className="badge tag-slate">Career</span>
+            <span className="badge urgency-High">{t.calendar.legendTask}</span>
+            <span className="badge tag-amber">{t.calendar.legendExam}</span>
+            <span className="badge tag-teal">{t.calendar.legendActivity}</span>
+            <span className="badge tag-slate">{t.calendar.legendCareer}</span>
           </div>
         </div>
 
         <div className="calendar-weekdays">
-          {(isMobile ? SHORT_WEEKDAYS : WEEKDAYS).map((w, idx) => (
-            <div key={`${w}-${idx}`} className="calendar-weekday">
-              {w}
+          {WEEKDAYS_SUN_FIRST.map((w) => (
+            <div key={w} className="calendar-weekday">
+              {formatDayOfWeek(w, lang, isMobile)}
             </div>
           ))}
         </div>
@@ -355,7 +368,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                           paddingLeft: 4,
                         }}
                       >
-                        +{dayItems.length - 3} more
+                        {t.calendar.moreCount(dayItems.length - 3)}
                       </span>
                     )}
                   </>
@@ -368,19 +381,21 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
         {/* Selected Date Agenda Strip */}
         <div className="calendar-agenda-strip">
           <div className="calendar-agenda-header">
-            <strong>Due & Scheduled on {formatShortDate(selectedISO)}</strong>
+            <strong>
+              {t.calendar.agendaTitle(formatShortDate(selectedISO, lang))}
+            </strong>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => onAddActivityOnDate(selectedISO)}
             >
-              <Plus size={12} /> Add Activity
+              <Plus size={12} /> {t.calendar.addActivity}
             </button>
           </div>
 
           {selectedEntries.length === 0 ? (
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              No deadlines or activities on this date.
+              {t.calendar.agendaEmpty}
             </div>
           ) : (
             <div className="calendar-agenda-list">
@@ -388,7 +403,7 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                 <div key={ev.id} className="calendar-agenda-item">
                   <div className="calendar-agenda-main">
                     <span className={`badge calendar-agenda-badge ${ev.badgeClass}`}>
-                      {ev.kind}
+                      {formatCalendarEntryKind(ev.kind, lang)}
                     </span>
                     <div className="calendar-agenda-content">
                       <div
@@ -405,10 +420,10 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        aria-label={`Edit ${ev.title}`}
+                        aria-label={t.calendar.editAria(ev.title)}
                         onClick={() => onEditActivity(ev.rawActivity!)}
                       >
-                        <Pencil size={12} /> Edit
+                        <Pencil size={12} /> {t.common.edit}
                       </button>
                       <button
                         type="button"
@@ -416,12 +431,12 @@ export const DueDateCalendar: React.FC<DueDateCalendarProps> = ({
                         onClick={() => onToggleActivityComplete(ev.id)}
                       >
                         <CheckSquare size={13} />
-                        {ev.done ? 'Done' : 'Mark Done'}
+                        {ev.done ? t.common.done : t.common.markDone}
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        aria-label={`Delete ${ev.title}`}
+                        aria-label={t.calendar.deleteAria(ev.title)}
                         onClick={() => onDeleteActivity(ev.id)}
                       >
                         <Trash2 size={13} />

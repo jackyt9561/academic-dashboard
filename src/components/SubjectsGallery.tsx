@@ -21,8 +21,15 @@ import {
   computeSubjectGradeSummary,
   computeTargetGradeRequirement,
   percentToLetterAndGpa,
-  pluralize,
 } from '../utils/academicMath';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatCreditsCount,
+  formatDayOfWeek,
+  formatOpenAssignmentsCount,
+  formatSessionType,
+  formatUpcomingExamsCount,
+} from '../i18n/translations';
 
 interface SubjectsGalleryProps {
   subjects: Subject[];
@@ -49,6 +56,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
   onOpenWeightsManager,
   onOpenSubjectPeek,
 }) => {
+  const { lang, t } = useLanguage();
   const totalCredits = subjects.reduce((acc, s) => acc + (s.credits || 0), 0);
 
   return (
@@ -56,9 +64,9 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <BookOpen size={18} />
-          <h2 className="section-title">Subjects Gallery</h2>
+          <h2 className="section-title">{t.subjects.title}</h2>
           <span className="badge badge-mono tag-ochre">
-            {pluralize(totalCredits, 'credit')}
+            {formatCreditsCount(totalCredits, lang)}
           </span>
         </div>
 
@@ -68,14 +76,12 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
           id="btn-add-subject-gallery"
           onClick={onAddSubject}
         >
-          <Plus size={13} /> Add Subject
+          <Plus size={13} /> {t.subjects.addSubject}
         </button>
       </div>
 
       {subjects.length === 0 ? (
-        <div className="db-container empty-state">
-          No subjects added yet. Click &ldquo;Add Subject&rdquo; to set up your courses and weekly class schedule.
-        </div>
+        <div className="db-container empty-state">{t.subjects.empty}</div>
       ) : (
         <div className="subject-gallery">
           {subjects.map((sub) => {
@@ -86,7 +92,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                 : null;
             const targetPct = sub.targetGrade ?? 85;
             const targetLetter = percentToLetterAndGpa(targetPct, gpaScale);
-            const targetReq = computeTargetGradeRequirement(summary, targetPct);
+            const targetReq = computeTargetGradeRequirement(summary, targetPct, lang);
 
             const pendingTasks = assignments.filter(
               (a) => a.subjectId === sub.id && a.status !== 'Submitted',
@@ -119,12 +125,14 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                         {letterInfo.letter} · {letterInfo.points.toFixed(1)}
                       </span>
                     )}
-                    <span style={{ fontSize: 11.5, fontWeight: 500 }}>{sub.credits} cr</span>
+                    <span style={{ fontSize: 11.5, fontWeight: 500 }}>
+                      {sub.credits} {t.common.creditsShort}
+                    </span>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       style={{ padding: '2px 5px' }}
-                      aria-label={`Edit ${sub.code}`}
+                      aria-label={t.subjects.editAria(sub.code)}
                       onClick={() => onEditSubject(sub)}
                     >
                       <Pencil size={12} />
@@ -136,7 +144,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                   <div>
                     <h3 className="subject-name">{sub.name}</h3>
                     <div className="subject-meta" style={{ marginTop: 3 }}>
-                      <span>{sub.instructor || 'Instructor TBA'}</span>
+                      <span>{sub.instructor || t.subjects.instructorTba}</span>
                       <span>{sub.semester}</span>
                     </div>
                   </div>
@@ -161,8 +169,11 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                         >
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                             <Clock size={11} />
-                            <strong>{slot.day}</strong> {slot.startTime}–{slot.endTime}
-                            <span style={{ color: 'var(--text-muted)' }}>({slot.sessionType})</span>
+                            <strong>{formatDayOfWeek(slot.day, lang)}</strong>{' '}
+                            {slot.startTime}–{slot.endTime}
+                            <span style={{ color: 'var(--text-muted)' }}>
+                              ({formatSessionType(slot.sessionType, lang)})
+                            </span>
                           </span>
                           <span
                             style={{
@@ -174,7 +185,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                             }}
                           >
                             <MapPin size={10} />
-                            {(slot.room || 'TBA').trim()}
+                            {(slot.room || t.common.tba).trim()}
                           </span>
                         </div>
                       ))}
@@ -200,15 +211,23 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                         fontSize: 12,
                       }}
                     >
-                      <span style={{ color: 'var(--text-secondary)' }}>Current Grade</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {t.subjects.currentGrade}
+                      </span>
                       <strong style={{ fontFamily: 'var(--font-mono)' }}>
                         {summary.currentAveragePercent !== null
-                          ? `${summary.currentAveragePercent.toFixed(1)}% (${summary.weightedEarnedPoints}/${summary.gradedWeight} pts)`
-                          : 'No graded items yet'}
+                          ? `${summary.currentAveragePercent.toFixed(1)}% ${t.subjects.ptsFormat(
+                              summary.weightedEarnedPoints,
+                              summary.gradedWeight,
+                            )}`
+                          : t.subjects.noGradedYet}
                       </strong>
                     </div>
 
-                    <div className="progress-track" title="Allocated weight progress">
+                    <div
+                      className="progress-track"
+                      title={t.subjects.allocatedProgressTitle}
+                    >
                       <div
                         className="progress-fill"
                         style={{
@@ -247,15 +266,17 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                       >
                         {summary.weightStatus === 'exact' ? (
                           <>
-                            <CheckCircle2 size={12} /> Weights total 100%
+                            <CheckCircle2 size={12} /> {t.subjects.weightsExact}
                           </>
                         ) : summary.weightStatus === 'over' ? (
                           <>
-                            <AlertTriangle size={12} /> {summary.totalAllocatedWeight}% (over 100%)
+                            <AlertTriangle size={12} />{' '}
+                            {t.subjects.weightsOver(summary.totalAllocatedWeight)}
                           </>
                         ) : (
                           <>
-                            <AlertTriangle size={12} /> {summary.totalAllocatedWeight}% / 100% allocated
+                            <AlertTriangle size={12} />{' '}
+                            {t.subjects.weightsUnder(summary.totalAllocatedWeight)}
                           </>
                         )}
                       </span>
@@ -265,7 +286,8 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                         style={{ padding: '2px 6px', fontSize: 11.5 }}
                         onClick={() => onOpenWeightsManager(sub.id)}
                       >
-                        <SlidersHorizontal size={11} /> Weights & What-If
+                        <SlidersHorizontal size={11} />{' '}
+                        {t.subjects.weightsWhatIfBtn}
                       </button>
                     </div>
 
@@ -298,7 +320,8 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                             fontWeight: 500,
                           }}
                         >
-                          <Target size={11} /> Target ({targetLetter.letter}):
+                          <Target size={11} />{' '}
+                          {t.subjects.targetLabel(targetLetter.letter)}
                         </span>
                         <label
                           style={{
@@ -313,7 +336,7 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                             min={0}
                             max={100}
                             step={1}
-                            aria-label={`Target percentage for ${sub.code}`}
+                            aria-label={t.subjects.targetInputAria(sub.code)}
                             className="inline-number-input"
                             style={{ width: 46, padding: '1px 4px', fontSize: 11.5 }}
                             value={targetPct}
@@ -362,18 +385,18 @@ export const SubjectsGallery: React.FC<SubjectsGalleryProps> = ({
                       id={`btn-peek-assignments-${sub.id}`}
                       className="subject-stat-trigger"
                       onClick={() => onOpenSubjectPeek(sub, 'assignments')}
-                      title={`View open assignments for ${sub.code} sorted by closest due date`}
+                      title={t.subjects.peekAssignmentsTitle(sub.code)}
                     >
-                      {pluralize(pendingTasks, 'open assignment')}
+                      {formatOpenAssignmentsCount(pendingTasks, lang)}
                     </button>
                     <button
                       type="button"
                       id={`btn-peek-exams-${sub.id}`}
                       className="subject-stat-trigger"
                       onClick={() => onOpenSubjectPeek(sub, 'exams')}
-                      title={`View upcoming tests & exams for ${sub.code} sorted by closest date`}
+                      title={t.subjects.peekExamsTitle(sub.code)}
                     >
-                      {pluralize(upcomingExams, 'upcoming exam')}
+                      {formatUpcomingExamsCount(upcomingExams, lang)}
                     </button>
                   </div>
                 </div>

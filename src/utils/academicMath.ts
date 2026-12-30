@@ -7,6 +7,11 @@ import type {
   Subject,
   TimetableSlot,
 } from '../types';
+import {
+  formatDayOfWeek,
+  formatSessionType,
+  type Language,
+} from '../i18n/translations';
 
 export interface GpaCutoffEntry {
   letter: string;
@@ -137,6 +142,7 @@ export interface TargetGradeRequirement {
 export function computeTargetGradeRequirement(
   summary: SubjectGradeSummary,
   targetPercent: number,
+  lang: Language = 'en',
 ): TargetGradeRequirement {
   const courseTotalBasis = Math.max(100, summary.rawTotalAllocatedWeight);
   const rawRemaining = Math.max(0, courseTotalBasis - summary.rawGradedWeight);
@@ -157,7 +163,10 @@ export function computeTargetGradeRequirement(
       maxPossibleFinalPercent: finalPct,
       minPossibleFinalPercent: finalPct,
       status: 'complete',
-      message: `All ${summary.gradedWeight}% graded — Final average: ${finalPct.toFixed(1)}%`,
+      message:
+        lang === 'zh-HK'
+          ? `全部 ${summary.gradedWeight}% 比重已評分 — 最終平均：${finalPct.toFixed(1)}%`
+          : `All ${summary.gradedWeight}% graded — Final average: ${finalPct.toFixed(1)}%`,
     };
   }
 
@@ -174,7 +183,10 @@ export function computeTargetGradeRequirement(
       maxPossibleFinalPercent,
       minPossibleFinalPercent,
       status: 'clinched',
-      message: `Target ${targetPercent}% already secured (minimum final: ${minPossibleFinalPercent.toFixed(1)}%)`,
+      message:
+        lang === 'zh-HK'
+          ? `已穩奪 ${targetPercent}% 目標（最低最終成績：${minPossibleFinalPercent.toFixed(1)}%）`
+          : `Target ${targetPercent}% already secured (minimum final: ${minPossibleFinalPercent.toFixed(1)}%)`,
     };
   }
 
@@ -186,7 +198,10 @@ export function computeTargetGradeRequirement(
       maxPossibleFinalPercent,
       minPossibleFinalPercent,
       status: 'unreachable',
-      message: `Needs ${requiredAveragePercent.toFixed(1)}% on remaining ${remainingWeight}% (max without extra credit: ${maxPossibleFinalPercent.toFixed(1)}%)`,
+      message:
+        lang === 'zh-HK'
+          ? `剩餘 ${remainingWeight}% 比重需達 ${requiredAveragePercent.toFixed(1)}%（不計加分最高可達 ${maxPossibleFinalPercent.toFixed(1)}%）`
+          : `Needs ${requiredAveragePercent.toFixed(1)}% on remaining ${remainingWeight}% (max without extra credit: ${maxPossibleFinalPercent.toFixed(1)}%)`,
     };
   }
 
@@ -197,7 +212,10 @@ export function computeTargetGradeRequirement(
     maxPossibleFinalPercent,
     minPossibleFinalPercent,
     status: 'achievable',
-    message: `Need ${requiredAveragePercent.toFixed(1)}% avg across remaining ${remainingWeight}% weight to finish at ${targetPercent}%`,
+    message:
+      lang === 'zh-HK'
+        ? `剩餘 ${remainingWeight}% 比重需平均取得 ${requiredAveragePercent.toFixed(1)}%，方可達到 ${targetPercent}%`
+        : `Need ${requiredAveragePercent.toFixed(1)}% avg across remaining ${remainingWeight}% weight to finish at ${targetPercent}%`,
   };
 }
 
@@ -365,11 +383,12 @@ export function detectScheduleConflicts(
     day: TimetableSlot['day'];
     startTime: string;
     endTime: string;
-    sessionType: string;
+    sessionType: TimetableSlot['sessionType'];
   }>,
   existingTimetable: TimetableSlot[],
   ignoreSubjectId?: string,
   ignoreCourseCode?: string,
+  lang: Language = 'en',
 ): ScheduleConflict[] {
   const conflicts: ScheduleConflict[] = [];
   const ignoreCodeLower = ignoreCourseCode?.trim().toLowerCase();
@@ -391,6 +410,7 @@ export function detectScheduleConflicts(
     const startA = parseTimeToMinutes(a.startTime);
     const endA = parseTimeToMinutes(a.endTime);
     if (endA <= startA) continue;
+    const dayLabel = formatDayOfWeek(a.day, lang);
 
     // Check internal overlap against earlier candidate sessions
     for (let j = 0; j < i; j += 1) {
@@ -400,9 +420,13 @@ export function detectScheduleConflicts(
       const endB = parseTimeToMinutes(b.endTime);
       if (endB <= startB) continue;
       if (startA < endB && startB < endA) {
+        const bType = formatSessionType(b.sessionType, lang);
         conflicts.push({
           sessionIndex: i,
-          message: `Session ${i + 1} (${a.day} ${a.startTime}–${a.endTime}) overlaps with Session ${j + 1} (${b.sessionType} ${b.startTime}–${b.endTime}).`,
+          message:
+            lang === 'zh-HK'
+              ? `第 ${i + 1} 堂（${dayLabel} ${a.startTime}–${a.endTime}）與第 ${j + 1} 堂（${bType} ${b.startTime}–${b.endTime}）時間重疊。`
+              : `Session ${i + 1} (${dayLabel} ${a.startTime}–${a.endTime}) overlaps with Session ${j + 1} (${bType} ${b.startTime}–${b.endTime}).`,
         });
       }
     }
@@ -413,9 +437,13 @@ export function detectScheduleConflicts(
       const startB = parseTimeToMinutes(other.startTime);
       const endB = parseTimeToMinutes(other.endTime);
       if (startA < endB && startB < endA) {
+        const otherType = formatSessionType(other.sessionType, lang);
         conflicts.push({
           sessionIndex: i,
-          message: `Session ${i + 1} (${a.day} ${a.startTime}–${a.endTime}) overlaps with ${other.courseCode} ${other.sessionType} (${other.startTime}–${other.endTime}).`,
+          message:
+            lang === 'zh-HK'
+              ? `第 ${i + 1} 堂（${dayLabel} ${a.startTime}–${a.endTime}）與 ${other.courseCode} ${otherType}（${other.startTime}–${other.endTime}）時間重疊。`
+              : `Session ${i + 1} (${dayLabel} ${a.startTime}–${a.endTime}) overlaps with ${other.courseCode} ${otherType} (${other.startTime}–${other.endTime}).`,
         });
       }
     }
@@ -511,12 +539,21 @@ export function computeTimeRemaining(
   dueTimeStr = '23:59',
   isCompleted = false,
   now = new Date(),
+  lang: Language = 'en',
 ): TimeRemainingInfo {
   if (isCompleted) {
-    return { label: 'Submitted', tone: 'done', diffMs: Infinity };
+    return {
+      label: lang === 'zh-HK' ? '已提交' : 'Submitted',
+      tone: 'done',
+      diffMs: Infinity,
+    };
   }
   if (!dueDateStr) {
-    return { label: 'No date', tone: 'calm', diffMs: Infinity };
+    return {
+      label: lang === 'zh-HK' ? '未設日期' : 'No date',
+      tone: 'calm',
+      diffMs: Infinity,
+    };
   }
 
   const [year, month, day] = dueDateStr.split('-').map(Number);
@@ -531,29 +568,64 @@ export function computeTimeRemaining(
 
   if (diffMs < 0) {
     const overdueLabel =
-      absDays >= 1 ? `${absDays}d ${remHours}h overdue` : `${absHours || 1}h overdue`;
+      lang === 'zh-HK'
+        ? absDays >= 1
+          ? `逾期 ${absDays}天 ${remHours}小時`
+          : `逾期 ${absHours || 1}小時`
+        : absDays >= 1
+          ? `${absDays}d ${remHours}h overdue`
+          : `${absHours || 1}h overdue`;
     return { label: overdueLabel, tone: 'overdue', diffMs };
   }
 
   if (absHours < 1) {
-    return { label: `${absMins}m left`, tone: 'urgent', diffMs };
+    return {
+      label: lang === 'zh-HK' ? `剩餘 ${absMins}分鐘` : `${absMins}m left`,
+      tone: 'urgent',
+      diffMs,
+    };
   }
   if (absHours < 24) {
-    return { label: `${absHours}h left`, tone: 'urgent', diffMs };
+    return {
+      label: lang === 'zh-HK' ? `剩餘 ${absHours}小時` : `${absHours}h left`,
+      tone: 'urgent',
+      diffMs,
+    };
   }
   if (absDays <= 3) {
-    return { label: `${absDays}d ${remHours}h left`, tone: 'urgent', diffMs };
+    return {
+      label:
+        lang === 'zh-HK'
+          ? `剩餘 ${absDays}天 ${remHours}小時`
+          : `${absDays}d ${remHours}h left`,
+      tone: 'urgent',
+      diffMs,
+    };
   }
   if (absDays <= 7) {
-    return { label: `${absDays}d ${remHours}h left`, tone: 'soon', diffMs };
+    return {
+      label:
+        lang === 'zh-HK'
+          ? `剩餘 ${absDays}天 ${remHours}小時`
+          : `${absDays}d ${remHours}h left`,
+      tone: 'soon',
+      diffMs,
+    };
   }
-  return { label: `${absDays}d left`, tone: 'calm', diffMs };
+  return {
+    label: lang === 'zh-HK' ? `剩餘 ${absDays}天` : `${absDays}d left`,
+    tone: 'calm',
+    diffMs,
+  };
 }
 
-export function formatShortDate(dateStr?: string): string {
+export function formatShortDate(dateStr?: string, lang: Language = 'en'): string {
   if (!dateStr) return '—';
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
+  if (lang === 'zh-HK') {
+    return `${y}年${m}月${d}日`;
+  }
   const dt = new Date(y, m - 1, d);
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
@@ -601,6 +673,36 @@ export function syncActiveSemesterMirrors(state: AcademicState): AcademicState {
     exams: active.exams,
     activities: active.activities,
   };
+}
+
+export function renameSemesterInState(
+  state: AcademicState,
+  semesterId: string,
+  rawNewTitle: string,
+): AcademicState {
+  const nextTitle = rawNewTitle.trim().slice(0, 120);
+  if (!nextTitle) return state;
+
+  const updatedSemesters = state.semesters.map((sem) => {
+    if (sem.id !== semesterId) return sem;
+    const oldTitleTrimmed = (sem.title || '').trim();
+    const updatedSubjects = sem.subjects.map((sub) => {
+      if (!sub.semester || sub.semester.trim() === oldTitleTrimmed) {
+        return { ...sub, semester: nextTitle };
+      }
+      return sub;
+    });
+    return {
+      ...sem,
+      title: nextTitle,
+      subjects: updatedSubjects,
+    };
+  });
+
+  return syncActiveSemesterMirrors({
+    ...state,
+    semesters: updatedSemesters,
+  });
 }
 
 export function validateImportedState(raw: unknown): boolean {

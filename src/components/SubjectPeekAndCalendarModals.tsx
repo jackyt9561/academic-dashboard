@@ -24,13 +24,20 @@ import type {
   Subject,
   UrgencyLevel,
 } from '../types';
-import {
-  computeTimeRemaining,
-  formatShortDate,
-  pluralize,
-} from '../utils/academicMath';
+import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
 import { GoogleAuthorizeButton } from '../services/googleAuth';
 import { getAssignmentCalendarSyncState } from '../services/googleCalendarSync';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatAssignmentStatus,
+  formatCalendarConfirmAction,
+  formatCalendarEventsCount,
+  formatCreditsCount,
+  formatExamStatus,
+  formatExamType,
+  formatUrgency,
+  formatWorkType,
+} from '../i18n/translations';
 
 const ASSIGNMENT_STATUS_OPTIONS: AssignmentStatus[] = [
   'Not Started',
@@ -73,6 +80,7 @@ export const SubjectItemsPeekModal: React.FC<{
   onUpdateExam,
   onRequestSyncAssignmentsToCalendar,
 }) => {
+  const { lang, t } = useLanguage();
   const [activeKind, setActiveKind] = useState<'assignments' | 'exams'>(initialKind);
 
   const openAssignments = useMemo(() => {
@@ -116,14 +124,14 @@ export const SubjectItemsPeekModal: React.FC<{
               {subject.code}
             </span>
             <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.9 }}>
-              {pluralize(subject.credits, 'credit')} · {subject.semester}
+              {formatCreditsCount(subject.credits, lang)} · {subject.semester}
             </span>
           </div>
           <button
             type="button"
             id="btn-close-subject-peek"
             className="btn btn-ghost btn-sm"
-            aria-label="Close subject view"
+            aria-label={t.peek.closeAria}
             onClick={onClose}
           >
             <X size={16} />
@@ -137,13 +145,13 @@ export const SubjectItemsPeekModal: React.FC<{
             </h3>
             <p className="subject-peek-subtitle">
               {activeKind === 'assignments'
-                ? 'Open assignments & projects sorted by closest due date first.'
-                : 'Upcoming tests & exams sorted by closest date first.'}
+                ? t.peek.subtitleAssignments
+                : t.peek.subtitleExams}
             </p>
           </div>
 
           <div className="subject-peek-header-actions">
-            <div className="segmented-tabs" role="tablist" aria-label="Subject items view">
+            <div className="segmented-tabs" role="tablist" aria-label={t.peek.tabsAria}>
               <button
                 type="button"
                 id="peek-tab-assignments"
@@ -154,7 +162,7 @@ export const SubjectItemsPeekModal: React.FC<{
               >
                 <span className="inline-icon-label">
                   <ClipboardList size={13} />
-                  Open Assignments ({openAssignments.length})
+                  {t.peek.openAssignmentsTab(openAssignments.length)}
                 </span>
               </button>
               <button
@@ -167,7 +175,7 @@ export const SubjectItemsPeekModal: React.FC<{
               >
                 <span className="inline-icon-label">
                   <GraduationCap size={13} />
-                  Upcoming Exams ({upcomingExams.length})
+                  {t.peek.upcomingExamsTab(upcomingExams.length)}
                 </span>
               </button>
             </div>
@@ -181,7 +189,9 @@ export const SubjectItemsPeekModal: React.FC<{
                 <div className="inline-icon-label" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   <Bell size={13} />
                   <span>
-                    Calendar sync adds <strong>1 week, 3 days, and 1 day</strong> reminders before each deadline.
+                    {t.peek.reminderNotePrefix}
+                    <strong>{t.peek.reminderNoteBold}</strong>
+                    {t.peek.reminderNoteSuffix}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -194,7 +204,7 @@ export const SubjectItemsPeekModal: React.FC<{
                         onRequestSyncAssignmentsToCalendar(datedOpenAssignments)
                       }
                     >
-                      <CalendarPlus size={13} /> Add Open Deadlines to Google Calendar
+                      <CalendarPlus size={13} /> {t.peek.syncAllOpenBtn}
                     </button>
                   )}
                   <button
@@ -203,14 +213,14 @@ export const SubjectItemsPeekModal: React.FC<{
                     className="btn btn-sm btn-primary"
                     onClick={() => onAddAssignmentForSubject(subject.id)}
                   >
-                    <Plus size={13} /> Add Assignment
+                    <Plus size={13} /> {t.peek.addAssignmentBtn}
                   </button>
                 </div>
               </div>
 
               {openAssignments.length === 0 ? (
                 <div className="db-container empty-state">
-                  No open assignments for {subject.code}. You are all caught up!
+                  {t.peek.emptyAssignments(subject.code)}
                 </div>
               ) : (
                 <div className="db-container">
@@ -221,14 +231,14 @@ export const SubjectItemsPeekModal: React.FC<{
                     >
                       <thead>
                         <tr>
-                          <th>Assignment / Project</th>
-                          <th>Type</th>
-                          <th>Due Date</th>
-                          <th>Countdown</th>
-                          <th>Urgency</th>
-                          <th>Status</th>
-                          <th style={{ textAlign: 'right' }}>Weight</th>
-                          <th>Google Calendar</th>
+                          <th>{t.peek.colAsgTitle}</th>
+                          <th>{t.peek.colType}</th>
+                          <th>{t.peek.colDueDate}</th>
+                          <th>{t.peek.colCountdown}</th>
+                          <th>{t.peek.colUrgency}</th>
+                          <th>{t.peek.colStatus}</th>
+                          <th style={{ textAlign: 'right' }}>{t.peek.colWeight}</th>
+                          <th>{t.peek.colGcal}</th>
                           <th style={{ width: 44 }}></th>
                         </tr>
                       </thead>
@@ -239,6 +249,7 @@ export const SubjectItemsPeekModal: React.FC<{
                             item.dueTime,
                             false,
                             now,
+                            lang,
                           );
                           const countdownClass =
                             countdown.tone === 'overdue' || countdown.tone === 'urgent'
@@ -258,11 +269,11 @@ export const SubjectItemsPeekModal: React.FC<{
                                   ) : (
                                     <User size={11} />
                                   )}
-                                  {item.workType}
+                                  {formatWorkType(item.workType, lang)}
                                 </span>
                               </td>
                               <td style={{ whiteSpace: 'nowrap' }}>
-                                <strong>{formatShortDate(item.pushDate)}</strong>
+                                <strong>{formatShortDate(item.pushDate, lang)}</strong>
                                 <div className="mono-sub-time">
                                   {item.dueTime || '23:59'}
                                 </div>
@@ -274,7 +285,7 @@ export const SubjectItemsPeekModal: React.FC<{
                               </td>
                               <td>
                                 <select
-                                  aria-label={`Urgency for ${item.title}`}
+                                  aria-label={t.assignments.urgencyAria(item.title)}
                                   className={`inline-select urgency-${item.urgency}`}
                                   value={item.urgency}
                                   onChange={(e) =>
@@ -285,14 +296,14 @@ export const SubjectItemsPeekModal: React.FC<{
                                 >
                                   {URGENCY_OPTIONS.map((u) => (
                                     <option key={u} value={u}>
-                                      {u}
+                                      {formatUrgency(u, lang)}
                                     </option>
                                   ))}
                                 </select>
                               </td>
                               <td>
                                 <select
-                                  aria-label={`Status for ${item.title}`}
+                                  aria-label={t.assignments.statusAria(item.title)}
                                   className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
                                   value={item.status}
                                   onChange={(e) =>
@@ -303,7 +314,7 @@ export const SubjectItemsPeekModal: React.FC<{
                                 >
                                   {ASSIGNMENT_STATUS_OPTIONS.map((st) => (
                                     <option key={st} value={st}>
-                                      {st}
+                                      {formatAssignmentStatus(st, lang)}
                                     </option>
                                   ))}
                                 </select>
@@ -332,19 +343,19 @@ export const SubjectItemsPeekModal: React.FC<{
                                     onClick={() =>
                                       onRequestSyncAssignmentsToCalendar([item])
                                     }
-                                    title="Add or update deadline in Google Calendar with 1w, 3d, and 1d reminders"
+                                    title={t.peek.syncBtnTitle}
                                   >
                                     {syncState === 'synced' ? (
                                       <>
-                                        <CalendarCheck2 size={12} /> Synced
+                                        <CalendarCheck2 size={12} /> {t.peek.syncedBtn}
                                       </>
                                     ) : syncState === 'needs_update' ? (
                                       <>
-                                        <RefreshCw size={12} /> Update
+                                        <RefreshCw size={12} /> {t.peek.updateBtn}
                                       </>
                                     ) : (
                                       <>
-                                        <CalendarPlus size={12} /> Add (1w·3d·1d)
+                                        <CalendarPlus size={12} /> {t.peek.addReminderBtn}
                                       </>
                                     )}
                                   </button>
@@ -354,8 +365,8 @@ export const SubjectItemsPeekModal: React.FC<{
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="btn btn-ghost btn-sm icon-only-btn"
-                                      aria-label={`Open ${item.title} in Google Calendar`}
-                                      title="Open in Google Calendar"
+                                      aria-label={t.assignments.openInGcalAria(item.title)}
+                                      title={t.assignments.openInGcal}
                                     >
                                       <ExternalLink size={12} />
                                     </a>
@@ -366,7 +377,7 @@ export const SubjectItemsPeekModal: React.FC<{
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm icon-only-btn"
-                                  aria-label={`Edit ${item.title}`}
+                                  aria-label={t.assignments.editAria(item.title)}
                                   onClick={() => onEditAssignment(item)}
                                 >
                                   <Pencil size={13} />
@@ -385,8 +396,9 @@ export const SubjectItemsPeekModal: React.FC<{
             <>
               <div className="subject-peek-toolbar">
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Showing all uncompleted quizzes, tests, midterms, and final exams for{' '}
-                  <strong>{subject.code}</strong>.
+                  {t.peek.examsNotePrefix}
+                  <strong>{subject.code}</strong>
+                  {t.peek.examsNoteSuffix}
                 </span>
                 <button
                   type="button"
@@ -394,13 +406,13 @@ export const SubjectItemsPeekModal: React.FC<{
                   className="btn btn-sm btn-primary"
                   onClick={() => onAddExamForSubject(subject.id)}
                 >
-                  <Plus size={13} /> Add Test / Exam
+                  <Plus size={13} /> {t.peek.addExamBtn}
                 </button>
               </div>
 
               {upcomingExams.length === 0 ? (
                 <div className="db-container empty-state">
-                  No upcoming tests or exams for {subject.code}.
+                  {t.peek.emptyExams(subject.code)}
                 </div>
               ) : (
                 <div className="db-container">
@@ -411,13 +423,13 @@ export const SubjectItemsPeekModal: React.FC<{
                     >
                       <thead>
                         <tr>
-                          <th>Assessment Title</th>
-                          <th>Category</th>
-                          <th>Date & Time</th>
-                          <th>Venue</th>
-                          <th>Countdown</th>
-                          <th>Status</th>
-                          <th style={{ textAlign: 'right' }}>Weight</th>
+                          <th>{t.peek.colExamTitle}</th>
+                          <th>{t.peek.colCategory}</th>
+                          <th>{t.peek.colDateTime}</th>
+                          <th>{t.peek.colVenue}</th>
+                          <th>{t.peek.colCountdown}</th>
+                          <th>{t.peek.colStatus}</th>
+                          <th style={{ textAlign: 'right' }}>{t.peek.colWeight}</th>
                           <th style={{ width: 44 }}></th>
                         </tr>
                       </thead>
@@ -428,6 +440,7 @@ export const SubjectItemsPeekModal: React.FC<{
                             ex.startTime || '09:00',
                             false,
                             now,
+                            lang,
                           );
                           const countdownClass =
                             countdown.tone === 'overdue' || countdown.tone === 'urgent'
@@ -440,17 +453,19 @@ export const SubjectItemsPeekModal: React.FC<{
                             <tr key={ex.id} data-peek-exam-row={ex.id}>
                               <td className="cell-wrap-title">{ex.title}</td>
                               <td>
-                                <span className="badge tag-slate">{ex.examType}</span>
+                                <span className="badge tag-slate">
+                                  {formatExamType(ex.examType, lang)}
+                                </span>
                               </td>
                               <td style={{ whiteSpace: 'nowrap' }}>
-                                <strong>{formatShortDate(ex.date)}</strong>
+                                <strong>{formatShortDate(ex.date, lang)}</strong>
                                 {ex.startTime && (
                                   <div className="mono-sub-time">{ex.startTime}</div>
                                 )}
                               </td>
                               <td>
                                 <span className="inline-icon-label">
-                                  <MapPin size={12} /> {ex.venue || 'TBA'}
+                                  <MapPin size={12} /> {ex.venue || t.common.tba}
                                 </span>
                               </td>
                               <td>
@@ -460,7 +475,7 @@ export const SubjectItemsPeekModal: React.FC<{
                               </td>
                               <td>
                                 <select
-                                  aria-label={`Status for ${ex.title}`}
+                                  aria-label={t.exams.statusAria(ex.title)}
                                   className={`inline-select status-${ex.status}`}
                                   value={ex.status}
                                   onChange={(e) =>
@@ -471,7 +486,7 @@ export const SubjectItemsPeekModal: React.FC<{
                                 >
                                   {EXAM_STATUS_OPTIONS.map((st) => (
                                     <option key={st} value={st}>
-                                      {st}
+                                      {formatExamStatus(st, lang)}
                                     </option>
                                   ))}
                                 </select>
@@ -489,7 +504,7 @@ export const SubjectItemsPeekModal: React.FC<{
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm icon-only-btn"
-                                  aria-label={`Edit ${ex.title}`}
+                                  aria-label={t.exams.editAria(ex.title)}
                                   onClick={() => onEditExam(ex)}
                                 >
                                   <Pencil size={13} />
@@ -509,7 +524,7 @@ export const SubjectItemsPeekModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Close
+            {t.common.close}
           </button>
         </div>
       </div>
@@ -544,9 +559,13 @@ export const CalendarSyncConfirmModal: React.FC<{
   onConfirm: () => void;
   onCancel: () => void;
 }> = ({ state, calendarConnected, onConfirm, onCancel }) => {
+  const { lang, t } = useLanguage();
   if (!state.open) return null;
 
   const affectedCount = state.items.length;
+  const cleanedAction =
+    state.actionLabel.replace(/^(Confirm\s*(?:&\s*)?|確認並|確認)/i, '').trim() ||
+    state.actionLabel;
 
   return (
     <div className="modal-backdrop" onClick={state.isBusy ? undefined : onCancel}>
@@ -568,7 +587,7 @@ export const CalendarSyncConfirmModal: React.FC<{
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            aria-label="Cancel calendar sync"
+            aria-label={t.gcal.cancelAria}
             disabled={state.isBusy}
             onClick={onCancel}
           >
@@ -581,10 +600,10 @@ export const CalendarSyncConfirmModal: React.FC<{
 
           <div className="calendar-confirm-meta-row">
             <span className="badge badge-mono tag-sage">
-              {pluralize(affectedCount, 'Google Calendar event')}
+              {formatCalendarEventsCount(affectedCount, lang)}
             </span>
             <span className="badge status-Not-Started">
-              Target: Primary Google Calendar
+              {t.gcal.targetPrimary}
             </span>
           </div>
 
@@ -592,9 +611,7 @@ export const CalendarSyncConfirmModal: React.FC<{
             <div className="callout callout-success" id="calendar-confirm-reminders-note">
               <div className="inline-icon-label">
                 <Bell size={14} />
-                <strong>
-                  Reminders included: 1 week before, 3 days before, and 1 day before due time
-                </strong>
+                <strong>{t.gcal.reminderBanner}</strong>
               </div>
             </div>
           )}
@@ -613,7 +630,7 @@ export const CalendarSyncConfirmModal: React.FC<{
                           : 'status-Submitted'
                   }`}
                 >
-                  {item.action}
+                  {formatCalendarConfirmAction(item.action, lang)}
                 </span>
                 <div className="calendar-confirm-row-main">
                   <div className="calendar-confirm-row-title">{item.title}</div>
@@ -627,7 +644,7 @@ export const CalendarSyncConfirmModal: React.FC<{
             <div role="alert" className="callout callout-danger" id="calendar-confirm-error">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <strong className="inline-icon-label">
-                  <AlertTriangle size={14} /> Calendar sync could not complete
+                  <AlertTriangle size={14} /> {t.gcal.errorTitle}
                 </strong>
                 <span>{state.error}</span>
                 {state.showExternalBrowserLink && state.standaloneUrl && (
@@ -638,7 +655,7 @@ export const CalendarSyncConfirmModal: React.FC<{
                     className="btn btn-sm"
                     style={{ alignSelf: 'flex-start' }}
                   >
-                    <ExternalLink size={12} /> Open in Browser Tab to Authorize
+                    <ExternalLink size={12} /> {t.gcal.openTabToAuthorize}
                   </a>
                 )}
               </div>
@@ -654,18 +671,18 @@ export const CalendarSyncConfirmModal: React.FC<{
             disabled={state.isBusy}
             onClick={onCancel}
           >
-            Cancel
+            {t.common.cancel}
           </button>
 
           {state.isBusy ? (
             <button type="button" className="btn btn-primary" disabled>
-              <Loader2 size={14} /> Syncing...
+              <Loader2 size={14} /> {t.common.syncing}
             </button>
           ) : !calendarConnected ? (
             <GoogleAuthorizeButton
               id="btn-confirm-calendar-sync"
               onClick={onConfirm}
-              label={`Authorize & ${state.actionLabel.replace(/^Confirm\s*(?:&\s*)?/i, '').trim() || 'Confirm'}`}
+              label={t.gcal.authorizeAndAction(cleanedAction)}
             />
           ) : (
             <button

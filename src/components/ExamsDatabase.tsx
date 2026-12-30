@@ -3,6 +3,8 @@ import { GraduationCap, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ExamItem, ExamStatus, Subject } from '../types';
 import { computeTimeRemaining, formatShortDate } from '../utils/academicMath';
 import { useIsMobile } from '../utils/useIsMobile';
+import { useLanguage } from '../i18n/LanguageContext';
+import { formatExamStatus, formatExamType } from '../i18n/translations';
 
 interface ExamsDatabaseProps {
   exams: ExamItem[];
@@ -25,6 +27,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
   onUpdateExam,
   onDeleteExam,
 }) => {
+  const { lang, t } = useLanguage();
   const isMobile = useIsMobile();
   const [subjectFilter, setSubjectFilter] = useState('ALL');
 
@@ -43,9 +46,11 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
       <div className="section-header">
         <div className="section-title-group">
           <GraduationCap size={18} />
-          <h2 className="section-title">Tests & Exams</h2>
+          <h2 className="section-title">{t.exams.title}</h2>
           <span className="badge badge-mono tag-ochre">
-            {exams.filter((e) => e.status !== 'Completed').length} upcoming
+            {t.exams.upcomingCount(
+              exams.filter((e) => e.status !== 'Completed').length,
+            )}
           </span>
         </div>
 
@@ -55,7 +60,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
           id="btn-add-exam-db"
           onClick={onAddExam}
         >
-          <Plus size={13} /> Add Test / Exam
+          <Plus size={13} /> {t.exams.addBtn}
         </button>
       </div>
 
@@ -69,7 +74,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
             >
-              <option value="ALL">All Subjects</option>
+              <option value="ALL">{t.common.allSubjects}</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
@@ -79,9 +84,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
           </div>
 
           {sortedExams.length === 0 ? (
-            <div className="db-container empty-state">
-              No tests or exams scheduled yet.
-            </div>
+            <div className="db-container empty-state">{t.exams.empty}</div>
           ) : (
             <div className="mobile-cards-list">
               {sortedExams.map((ex) => {
@@ -91,6 +94,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                   ex.startTime || '09:00',
                   ex.status === 'Completed',
                   now,
+                  lang,
                 );
                 const countdownClass =
                   ex.status === 'Completed'
@@ -110,9 +114,13 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             {sub.code}
                           </span>
                         )}
-                        <span className="badge tag-slate">{ex.examType}</span>
+                        <span className="badge tag-slate">
+                          {formatExamType(ex.examType, lang)}
+                        </span>
                         <span className={`badge badge-mono ${countdownClass}`}>
-                          {ex.status === 'Completed' ? 'Completed' : countdown.label}
+                          {ex.status === 'Completed'
+                            ? formatExamStatus('Completed', lang)
+                            : countdown.label}
                         </span>
                       </div>
 
@@ -120,7 +128,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
-                          aria-label={`Edit ${ex.title}`}
+                          aria-label={t.exams.editAria(ex.title)}
                           onClick={() => onEditExam(ex)}
                         >
                           <Pencil size={14} />
@@ -128,7 +136,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm icon-only-btn"
-                          aria-label={`Delete ${ex.title}`}
+                          aria-label={t.exams.deleteAria(ex.title)}
                           onClick={() => onDeleteExam(ex.id)}
                         >
                           <Trash2 size={14} />
@@ -139,7 +147,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                     <div className="mobile-record-title">{ex.title}</div>
 
                     <div className="mobile-record-sub">
-                      <strong>{formatShortDate(ex.date)}</strong>
+                      <strong>{formatShortDate(ex.date, lang)}</strong>
                       {ex.startTime && <span>· {ex.startTime}</span>}
                       <span>·</span>
                       <span
@@ -149,15 +157,15 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                           gap: 3,
                         }}
                       >
-                        <MapPin size={11} /> {ex.venue || 'TBA'}
+                        <MapPin size={11} /> {ex.venue || t.common.tba}
                       </span>
                     </div>
 
                     <div className="mobile-record-controls" style={{ gridTemplateColumns: '1fr' }}>
                       <label className="mobile-control-field">
-                        <span>Status</span>
+                        <span>{t.exams.colStatus}</span>
                         <select
-                          aria-label={`Status for ${ex.title}`}
+                          aria-label={t.exams.statusAria(ex.title)}
                           className={`select-control status-${ex.status}`}
                           value={ex.status}
                           onChange={(e) =>
@@ -168,7 +176,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                         >
                           {EXAM_STATUSES.map((st) => (
                             <option key={st} value={st}>
-                              {st}
+                              {formatExamStatus(st, lang)}
                             </option>
                           ))}
                         </select>
@@ -177,14 +185,14 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
 
                     <div className="mobile-grade-strip">
                       <div className="mobile-grade-item">
-                        <span>Weight</span>
+                        <span>{t.exams.colWeight}</span>
                         <div className="mobile-grade-inputs">
                           <input
                             type="number"
                             min={0}
                             max={100}
                             step={0.5}
-                            aria-label={`Score weight for ${ex.title}`}
+                            aria-label={t.exams.weightAria(ex.title)}
                             className="inline-number-input"
                             style={{ width: 54 }}
                             value={ex.scoreWeight}
@@ -199,14 +207,14 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                       </div>
 
                       <div className="mobile-grade-item">
-                        <span>Score</span>
+                        <span>{t.exams.colScore}</span>
                         <div className="mobile-grade-inputs">
                           <input
                             type="number"
                             min={0}
                             step={0.5}
                             placeholder="—"
-                            aria-label={`Earned score for ${ex.title}`}
+                            aria-label={t.exams.earnedAria(ex.title)}
                             className="inline-number-input"
                             style={{ width: 54 }}
                             value={ex.earnedScore ?? ''}
@@ -223,7 +231,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             type="number"
                             min={1}
                             step={1}
-                            aria-label={`Max score for ${ex.title}`}
+                            aria-label={t.exams.maxAria(ex.title)}
                             className="inline-number-input"
                             style={{ width: 52 }}
                             value={ex.maxScore}
@@ -252,7 +260,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value)}
               >
-                <option value="ALL">All Subjects</option>
+                <option value="ALL">{t.common.allSubjects}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -261,8 +269,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
               </select>
             </div>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Supports custom max points (e.g. 18/20 or 45/50) and syncs with Subject
-              weights.
+              {t.exams.inlineHint}
             </span>
           </div>
 
@@ -270,15 +277,15 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
             <table className="notion-table notion-table-compact">
               <thead>
                 <tr>
-                  <th>Assessment Title</th>
-                  <th>Category</th>
-                  <th>Subject</th>
-                  <th>Exam Date & Time</th>
-                  <th>Venue</th>
-                  <th>Countdown</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Weight</th>
-                  <th style={{ textAlign: 'right' }}>Score</th>
+                  <th>{t.exams.colTitle}</th>
+                  <th>{t.exams.colCategory}</th>
+                  <th>{t.exams.colSubject}</th>
+                  <th>{t.exams.colDateTime}</th>
+                  <th>{t.exams.colVenue}</th>
+                  <th>{t.exams.colCountdown}</th>
+                  <th>{t.exams.colStatus}</th>
+                  <th style={{ textAlign: 'right' }}>{t.exams.colWeight}</th>
+                  <th style={{ textAlign: 'right' }}>{t.exams.colScore}</th>
                   <th style={{ width: 58 }}></th>
                 </tr>
               </thead>
@@ -286,7 +293,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                 {sortedExams.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="empty-state">
-                      No tests or exams scheduled yet.
+                      {t.exams.empty}
                     </td>
                   </tr>
                 ) : (
@@ -297,6 +304,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                       ex.startTime || '09:00',
                       ex.status === 'Completed',
                       now,
+                      lang,
                     );
 
                     const countdownClass =
@@ -312,7 +320,9 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                       <tr key={ex.id}>
                         <td className="cell-wrap-title">{ex.title}</td>
                         <td>
-                          <span className="badge tag-slate">{ex.examType}</span>
+                          <span className="badge tag-slate">
+                            {formatExamType(ex.examType, lang)}
+                          </span>
                         </td>
                         <td>
                           {sub ? (
@@ -324,7 +334,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                           )}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          <strong>{formatShortDate(ex.date)}</strong>
+                          <strong>{formatShortDate(ex.date, lang)}</strong>
                           {ex.startTime && (
                             <span
                               style={{
@@ -338,15 +348,17 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             </span>
                           )}
                         </td>
-                        <td>{ex.venue || 'TBA'}</td>
+                        <td>{ex.venue || t.common.tba}</td>
                         <td>
                           <span className={`badge badge-mono ${countdownClass}`}>
-                            {ex.status === 'Completed' ? 'Completed' : countdown.label}
+                            {ex.status === 'Completed'
+                              ? formatExamStatus('Completed', lang)
+                              : countdown.label}
                           </span>
                         </td>
                         <td>
                           <select
-                            aria-label={`Status for ${ex.title}`}
+                            aria-label={t.exams.statusAria(ex.title)}
                             className={`inline-select status-${ex.status}`}
                             value={ex.status}
                             onChange={(e) =>
@@ -357,7 +369,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                           >
                             {EXAM_STATUSES.map((st) => (
                               <option key={st} value={st}>
-                                {st}
+                                {formatExamStatus(st, lang)}
                               </option>
                             ))}
                           </select>
@@ -368,7 +380,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             min={0}
                             max={100}
                             step={0.5}
-                            aria-label={`Score weight for ${ex.title}`}
+                            aria-label={t.exams.weightAria(ex.title)}
                             className="inline-number-input inline-num-compact"
                             value={ex.scoreWeight}
                             onChange={(e) =>
@@ -387,7 +399,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             min={0}
                             step={0.5}
                             placeholder="—"
-                            aria-label={`Earned score for ${ex.title}`}
+                            aria-label={t.exams.earnedAria(ex.title)}
                             className="inline-number-input inline-num-compact"
                             value={ex.earnedScore ?? ''}
                             onChange={(e) => {
@@ -405,7 +417,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             type="number"
                             min={1}
                             step={1}
-                            aria-label={`Max score for ${ex.title}`}
+                            aria-label={t.exams.maxAria(ex.title)}
                             className="inline-number-input inline-num-max"
                             value={ex.maxScore}
                             onChange={(e) =>
@@ -420,7 +432,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm icon-only-btn"
-                              aria-label={`Edit ${ex.title}`}
+                              aria-label={t.exams.editAria(ex.title)}
                               onClick={() => onEditExam(ex)}
                             >
                               <Pencil size={13} />
@@ -428,7 +440,7 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm icon-only-btn"
-                              aria-label={`Delete ${ex.title}`}
+                              aria-label={t.exams.deleteAria(ex.title)}
                               onClick={() => onDeleteExam(ex.id)}
                             >
                               <Trash2 size={13} />

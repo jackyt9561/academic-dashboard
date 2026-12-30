@@ -2,8 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
+  Check,
   Download,
   FileUp,
+  Pencil,
   Plus,
   Sparkles,
   Target,
@@ -40,6 +42,19 @@ import {
   toISODateOffset,
   validateImportedState,
 } from '../utils/academicMath';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatActivityCategory,
+  formatAssignmentStatus,
+  formatColorTag,
+  formatDayOfWeek,
+  formatExamStatus,
+  formatExamType,
+  formatInternshipStage,
+  formatSessionType,
+  formatUrgency,
+  formatWorkType,
+} from '../i18n/translations';
 
 const DAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLOR_TAGS: Subject['colorTag'][] = [
@@ -78,6 +93,7 @@ export const SubjectModal: React.FC<{
   onSave,
   onDelete,
 }) => {
+  const { lang, t } = useLanguage();
   const [code, setCode] = useState(editing?.code || '');
   const [name, setName] = useState(editing?.name || '');
   const [instructor, setInstructor] = useState(editing?.instructor || '');
@@ -120,12 +136,17 @@ export const SubjectModal: React.FC<{
       if (!isValidTimeRange(row.startTime, row.endTime)) {
         errs.push({
           index: idx,
-          message: `Session ${idx + 1} (${row.day}): End time (${row.endTime || '—'}) must be later than start time (${row.startTime || '—'}).`,
+          message: t.modals.subject.invalidTimeMsg(
+            idx + 1,
+            formatDayOfWeek(row.day, lang),
+            row.endTime,
+            row.startTime,
+          ),
         });
       }
     });
     return errs;
-  }, [sessions]);
+  }, [sessions, lang, t]);
 
   const scheduleConflicts = useMemo(() => {
     return detectScheduleConflicts(
@@ -133,8 +154,9 @@ export const SubjectModal: React.FC<{
       allTimetableSlots,
       editing?.id,
       editing?.code || code,
+      lang,
     );
-  }, [sessions, allTimetableSlots, editing?.id, editing?.code, code]);
+  }, [sessions, allTimetableSlots, editing?.id, editing?.code, code, lang]);
 
   const handleAddSessionRow = () => {
     setSessions((prev) => [
@@ -227,7 +249,7 @@ export const SubjectModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="subject-modal-title" className="modal-title">
-            {editing ? 'Edit Subject & Class Schedule' : 'Add Subject & Class Schedule'}
+            {editing ? t.modals.subject.editTitle : t.modals.subject.addTitle}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -238,7 +260,7 @@ export const SubjectModal: React.FC<{
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="subject-code-input">
-                Subject Code *
+                {t.modals.subject.code}
               </label>
               <input
                 id="subject-code-input"
@@ -251,7 +273,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="subject-credits-input">
-                Credits
+                {t.modals.subject.credits}
               </label>
               <input
                 id="subject-credits-input"
@@ -267,7 +289,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field full-span">
               <label className="form-label" htmlFor="subject-name-input">
-                Subject Name *
+                {t.modals.subject.name}
               </label>
               <input
                 id="subject-name-input"
@@ -280,7 +302,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="subject-instructor-input">
-                Instructor
+                {t.modals.subject.instructor}
               </label>
               <input
                 id="subject-instructor-input"
@@ -292,7 +314,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="subject-target-input">
-                Target Grade (%)
+                {t.modals.subject.targetGrade}
               </label>
               <input
                 id="subject-target-input"
@@ -308,7 +330,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="subject-semester-input">
-                Semester
+                {t.modals.subject.semester}
               </label>
               <input
                 id="subject-semester-input"
@@ -320,7 +342,7 @@ export const SubjectModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="subject-notes-input">
-                Course Notes
+                {t.modals.subject.notes}
               </label>
               <input
                 id="subject-notes-input"
@@ -331,7 +353,7 @@ export const SubjectModal: React.FC<{
             </div>
 
             <div className="form-field full-span">
-              <label className="form-label">Accent Color Tag</label>
+              <label className="form-label">{t.modals.subject.colorTag}</label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {COLOR_TAGS.map((tag) => (
                   <button
@@ -348,7 +370,7 @@ export const SubjectModal: React.FC<{
                     }}
                     onClick={() => setColorTag(tag)}
                   >
-                    {tag}
+                    {formatColorTag(tag, lang)}
                   </button>
                 ))}
               </div>
@@ -377,10 +399,10 @@ export const SubjectModal: React.FC<{
               <div>
                 <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <CalendarClock size={15} />
-                  Weekly Class Time Slots & Venues
+                  {t.modals.subject.slotsHeading}
                 </strong>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Sessions added here appear automatically on your Mon–Sun Semester Class Timetable.
+                  {t.modals.subject.slotsHelp}
                 </div>
               </div>
 
@@ -390,26 +412,23 @@ export const SubjectModal: React.FC<{
                 className="btn btn-sm"
                 onClick={handleAddSessionRow}
               >
-                <Plus size={12} /> Add Class Session
+                <Plus size={12} /> {t.modals.subject.addSession}
               </button>
             </div>
 
             {sessions.length === 0 ? (
-              <div className="callout">
-                No weekly class sessions set for this subject (e.g. online / self-paced). Click
-                &ldquo;Add Class Session&rdquo; to schedule a lecture, tutorial, or lab.
-              </div>
+              <div className="callout">{t.modals.subject.noSessions}</div>
             ) : (
               <div className="db-container">
                 <div className="table-scroll">
                   <table className="notion-table">
                     <thead>
                       <tr>
-                        <th>Session</th>
-                        <th>Day</th>
-                        <th>Start Time</th>
-                        <th>End Time</th>
-                        <th>Venue / Room</th>
+                        <th>{t.modals.subject.colSession}</th>
+                        <th>{t.modals.subject.colDay}</th>
+                        <th>{t.modals.subject.colStart}</th>
+                        <th>{t.modals.subject.colEnd}</th>
+                        <th>{t.modals.subject.colVenue}</th>
                         <th style={{ width: 44 }}></th>
                       </tr>
                     </thead>
@@ -427,7 +446,7 @@ export const SubjectModal: React.FC<{
                           >
                             <td>
                               <select
-                                aria-label={`Session ${idx + 1} type`}
+                                aria-label={t.modals.subject.sessionTypeAria(idx + 1)}
                                 className="select-control"
                                 style={{ padding: '4px 8px' }}
                                 value={row.sessionType}
@@ -437,15 +456,18 @@ export const SubjectModal: React.FC<{
                                   })
                                 }
                               >
-                                <option value="Lecture">Lecture</option>
-                                <option value="Tutorial">Tutorial</option>
-                                <option value="Lab">Lab</option>
-                                <option value="Seminar">Seminar</option>
+                                {(['Lecture', 'Tutorial', 'Lab', 'Seminar'] as const).map(
+                                  (st) => (
+                                    <option key={st} value={st}>
+                                      {formatSessionType(st, lang)}
+                                    </option>
+                                  ),
+                                )}
                               </select>
                             </td>
                             <td>
                               <select
-                                aria-label={`Session ${idx + 1} day`}
+                                aria-label={t.modals.subject.sessionDayAria(idx + 1)}
                                 className="select-control"
                                 style={{ padding: '4px 8px' }}
                                 value={row.day}
@@ -457,7 +479,7 @@ export const SubjectModal: React.FC<{
                               >
                                 {DAYS.map((d) => (
                                   <option key={d} value={d}>
-                                    {d}
+                                    {formatDayOfWeek(d, lang)}
                                   </option>
                                 ))}
                               </select>
@@ -466,7 +488,7 @@ export const SubjectModal: React.FC<{
                               <input
                                 type="time"
                                 required
-                                aria-label={`Session ${idx + 1} start time`}
+                                aria-label={t.modals.subject.sessionStartAria(idx + 1)}
                                 className="input-control"
                                 style={{ padding: '4px 8px' }}
                                 value={row.startTime}
@@ -479,7 +501,7 @@ export const SubjectModal: React.FC<{
                               <input
                                 type="time"
                                 required
-                                aria-label={`Session ${idx + 1} end time`}
+                                aria-label={t.modals.subject.sessionEndAria(idx + 1)}
                                 className="input-control"
                                 style={{
                                   padding: '4px 8px',
@@ -493,7 +515,7 @@ export const SubjectModal: React.FC<{
                             </td>
                             <td>
                               <input
-                                aria-label={`Session ${idx + 1} venue`}
+                                aria-label={t.modals.subject.sessionVenueAria(idx + 1)}
                                 className="input-control"
                                 style={{ minWidth: 130, padding: '4px 8px' }}
                                 value={row.room}
@@ -506,7 +528,7 @@ export const SubjectModal: React.FC<{
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
-                                aria-label={`Remove session ${idx + 1}`}
+                                aria-label={t.modals.subject.removeSessionAria(idx + 1)}
                                 onClick={() => handleRemoveSession(row.id)}
                               >
                                 <Trash2 size={13} />
@@ -530,7 +552,7 @@ export const SubjectModal: React.FC<{
                 style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
               >
                 <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={14} /> Invalid Class Time Range
+                  <AlertTriangle size={14} /> {t.modals.subject.invalidTimeHeading}
                 </strong>
                 {timeRangeErrors.map((err) => (
                   <div key={err.index}>{err.message}</div>
@@ -547,7 +569,7 @@ export const SubjectModal: React.FC<{
                 style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
               >
                 <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <AlertTriangle size={14} /> Schedule Conflict Detected
+                  <AlertTriangle size={14} /> {t.modals.subject.conflictHeading}
                 </strong>
                 {scheduleConflicts.map((c, i) => (
                   <div key={`${c.sessionIndex}-${i}`}>{c.message}</div>
@@ -568,11 +590,11 @@ export const SubjectModal: React.FC<{
                     checked={allowOverlap}
                     onChange={(e) => setAllowOverlap(e.target.checked)}
                   />
-                  Save anyway and display overlapping classes side-by-side on the timetable
+                  {t.modals.subject.allowOverlapLabel}
                 </label>
                 {formAttempted && !allowOverlap && (
                   <div style={{ fontWeight: 600 }}>
-                    Please adjust the session times or check the confirmation box above to save.
+                    {t.modals.subject.overlapRequiredHint}
                   </div>
                 )}
               </div>
@@ -591,11 +613,11 @@ export const SubjectModal: React.FC<{
                 onClose();
               }}
             >
-              <Trash2 size={13} /> Delete Subject
+              <Trash2 size={13} /> {t.modals.subject.deleteSubject}
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
@@ -607,7 +629,7 @@ export const SubjectModal: React.FC<{
               (scheduleConflicts.length > 0 && !allowOverlap)
             }
           >
-            {editing ? 'Save Subject & Schedule' : 'Create Subject & Schedule'}
+            {editing ? t.modals.subject.saveEdit : t.modals.subject.saveCreate}
           </button>
         </div>
       </div>
@@ -633,6 +655,7 @@ export const AssignmentModal: React.FC<{
   onClose,
   onSave,
 }) => {
+  const { lang, t } = useLanguage();
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
     editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
@@ -706,7 +729,7 @@ export const AssignmentModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="assignment-modal-title" className="modal-title">
-            {editing ? 'Edit Assignment / Project' : 'Add Assignment / Project'}
+            {editing ? t.modals.assignment.editTitle : t.modals.assignment.addTitle}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -715,21 +738,21 @@ export const AssignmentModal: React.FC<{
 
         <form id="assignment-form" onSubmit={handleSubmit} className="modal-body">
           <div className="form-field">
-            <label className="form-label">Collaboration Mode</label>
+            <label className="form-label">{t.modals.assignment.collabMode}</label>
             <div className="segmented-tabs">
               <button
                 type="button"
                 className={`segmented-tab ${workType === 'Individual' ? 'active' : ''}`}
                 onClick={() => setWorkType('Individual')}
               >
-                Individual Assignment
+                {t.modals.assignment.individual}
               </button>
               <button
                 type="button"
                 className={`segmented-tab ${workType === 'Group' ? 'active' : ''}`}
                 onClick={() => setWorkType('Group')}
               >
-                Group Project
+                {t.modals.assignment.group}
               </button>
             </div>
           </div>
@@ -737,7 +760,7 @@ export const AssignmentModal: React.FC<{
           <div className="form-grid">
             <div className="form-field full-span">
               <label className="form-label" htmlFor="asg-title-input">
-                Assignment / Project Title *
+                {t.modals.assignment.title}
               </label>
               <input
                 id="asg-title-input"
@@ -750,7 +773,7 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-subject-select">
-                Subject
+                {t.modals.assignment.subject}
               </label>
               <select
                 id="asg-subject-select"
@@ -761,7 +784,7 @@ export const AssignmentModal: React.FC<{
                   setConfirmOver100(false);
                 }}
               >
-                <option value="">— Unassigned / General —</option>
+                <option value="">{t.common.unassignedOption}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -772,7 +795,7 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-urgency-select">
-                Urgency
+                {t.modals.assignment.urgency}
               </label>
               <select
                 id="asg-urgency-select"
@@ -780,15 +803,17 @@ export const AssignmentModal: React.FC<{
                 value={urgency}
                 onChange={(e) => setUrgency(e.target.value as UrgencyLevel)}
               >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
+                {(['Low', 'Medium', 'High'] as const).map((u) => (
+                  <option key={u} value={u}>
+                    {formatUrgency(u, lang)}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-post-date">
-                Post Date (Released)
+                {t.modals.assignment.postDate}
               </label>
               <input
                 id="asg-post-date"
@@ -801,7 +826,7 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-due-date">
-                Due Date *
+                {t.modals.assignment.dueDate}
               </label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <input
@@ -815,7 +840,7 @@ export const AssignmentModal: React.FC<{
                 />
                 <input
                   type="time"
-                  aria-label="Assignment due time"
+                  aria-label={t.modals.assignment.dueTimeAria}
                   className="input-control"
                   value={dueTime}
                   onChange={(e) => setDueTime(e.target.value)}
@@ -825,7 +850,7 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-status-select">
-                Status
+                {t.modals.assignment.status}
               </label>
               <select
                 id="asg-status-select"
@@ -833,16 +858,19 @@ export const AssignmentModal: React.FC<{
                 value={status}
                 onChange={(e) => setStatus(e.target.value as AssignmentStatus)}
               >
-                <option value="Not Started">Not Started</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Review">Review</option>
-                <option value="Submitted">Submitted</option>
+                {(['Not Started', 'In Progress', 'Review', 'Submitted'] as const).map(
+                  (st) => (
+                    <option key={st} value={st}>
+                      {formatAssignmentStatus(st, lang)}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-weight-input">
-                Subject Score Weight (%)
+                {t.modals.assignment.scoreWeight}
               </label>
               <input
                 id="asg-weight-input"
@@ -861,14 +889,14 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-earned-input">
-                Earned Score (Optional)
+                {t.modals.assignment.earnedScore}
               </label>
               <input
                 id="asg-earned-input"
                 type="number"
                 min={0}
                 step={0.5}
-                placeholder="Ungraded"
+                placeholder={t.common.ungradedPlaceholder}
                 className="input-control"
                 value={earnedScore}
                 onChange={(e) => setEarnedScore(e.target.value)}
@@ -877,7 +905,7 @@ export const AssignmentModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="asg-max-input">
-                Max Points (e.g. 20, 50, 100)
+                {t.modals.assignment.maxPoints}
               </label>
               <input
                 id="asg-max-input"
@@ -894,7 +922,7 @@ export const AssignmentModal: React.FC<{
           {isOver100 && (
             <div id="assignment-weight-warning" role="alert" className="callout callout-warning">
               <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                Total weight for this subject would reach {projectedSubjectWeight}% (exceeds 100%).
+                {t.modals.assignment.over100Msg(projectedSubjectWeight)}
               </div>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                 <input
@@ -903,7 +931,7 @@ export const AssignmentModal: React.FC<{
                   checked={confirmOver100}
                   onChange={(e) => setConfirmOver100(e.target.checked)}
                 />
-                Confirm saving total course weight above 100% (extra credit)
+                {t.modals.assignment.confirmOver100}
               </label>
             </div>
           )}
@@ -911,7 +939,7 @@ export const AssignmentModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
@@ -919,7 +947,7 @@ export const AssignmentModal: React.FC<{
             className="btn btn-primary"
             disabled={isOver100 && !confirmOver100}
           >
-            {editing ? 'Save Changes' : 'Add Assignment'}
+            {editing ? t.modals.assignment.saveEdit : t.modals.assignment.saveCreate}
           </button>
         </div>
       </div>
@@ -945,6 +973,7 @@ export const ExamModal: React.FC<{
   onClose,
   onSave,
 }) => {
+  const { lang, t } = useLanguage();
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
     editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
@@ -1011,7 +1040,7 @@ export const ExamModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="exam-modal-title" className="modal-title">
-            {editing ? 'Edit Test / Exam' : 'Add Test or Exam'}
+            {editing ? t.modals.exam.editTitle : t.modals.exam.addTitle}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -1022,7 +1051,7 @@ export const ExamModal: React.FC<{
           <div className="form-grid">
             <div className="form-field full-span">
               <label className="form-label" htmlFor="exam-title-input">
-                Test / Exam Title *
+                {t.modals.exam.title}
               </label>
               <input
                 id="exam-title-input"
@@ -1035,7 +1064,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-subject-select">
-                Subject
+                {t.modals.exam.subject}
               </label>
               <select
                 id="exam-subject-select"
@@ -1046,7 +1075,7 @@ export const ExamModal: React.FC<{
                   setConfirmOver100(false);
                 }}
               >
-                <option value="">— Unassigned / General —</option>
+                <option value="">{t.common.unassignedOption}</option>
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
@@ -1057,7 +1086,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-type-select">
-                Assessment Category
+                {t.modals.exam.category}
               </label>
               <select
                 id="exam-type-select"
@@ -1065,16 +1094,17 @@ export const ExamModal: React.FC<{
                 value={examType}
                 onChange={(e) => setExamType(e.target.value as ExamType)}
               >
-                <option value="Quiz">Quiz</option>
-                <option value="Test">Test</option>
-                <option value="Midterm">Midterm</option>
-                <option value="Final Exam">Final Exam</option>
+                {(['Quiz', 'Test', 'Midterm', 'Final Exam'] as const).map((et) => (
+                  <option key={et} value={et}>
+                    {formatExamType(et, lang)}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-date-input">
-                Date *
+                {t.modals.exam.date}
               </label>
               <input
                 id="exam-date-input"
@@ -1088,7 +1118,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-time-input">
-                Start Time
+                {t.modals.exam.startTime}
               </label>
               <input
                 id="exam-time-input"
@@ -1101,7 +1131,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-venue-input">
-                Venue / Room
+                {t.modals.exam.venue}
               </label>
               <input
                 id="exam-venue-input"
@@ -1113,7 +1143,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-status-select">
-                Status
+                {t.modals.exam.status}
               </label>
               <select
                 id="exam-status-select"
@@ -1121,15 +1151,17 @@ export const ExamModal: React.FC<{
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ExamStatus)}
               >
-                <option value="Upcoming">Upcoming</option>
-                <option value="Studying">Studying</option>
-                <option value="Completed">Completed</option>
+                {(['Upcoming', 'Studying', 'Completed'] as const).map((st) => (
+                  <option key={st} value={st}>
+                    {formatExamStatus(st, lang)}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-weight-input">
-                Score Weight (%)
+                {t.modals.exam.scoreWeight}
               </label>
               <input
                 id="exam-weight-input"
@@ -1148,14 +1180,14 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-earned-input">
-                Earned Score (Optional)
+                {t.modals.exam.earnedScore}
               </label>
               <input
                 id="exam-earned-input"
                 type="number"
                 min={0}
                 step={0.5}
-                placeholder="Ungraded"
+                placeholder={t.common.ungradedPlaceholder}
                 className="input-control"
                 value={earnedScore}
                 onChange={(e) => setEarnedScore(e.target.value)}
@@ -1164,7 +1196,7 @@ export const ExamModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="exam-max-input">
-                Max Points (e.g. 20, 50, 100)
+                {t.modals.exam.maxPoints}
               </label>
               <input
                 id="exam-max-input"
@@ -1181,7 +1213,7 @@ export const ExamModal: React.FC<{
           {isOver100 && (
             <div id="exam-weight-warning" role="alert" className="callout callout-warning">
               <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                Total weight for this subject would reach {projectedSubjectWeight}% (exceeds 100%).
+                {t.modals.exam.over100Msg(projectedSubjectWeight)}
               </div>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
                 <input
@@ -1190,7 +1222,7 @@ export const ExamModal: React.FC<{
                   checked={confirmOver100}
                   onChange={(e) => setConfirmOver100(e.target.checked)}
                 />
-                Confirm saving total course weight above 100% (extra credit)
+                {t.modals.exam.confirmOver100}
               </label>
             </div>
           )}
@@ -1198,7 +1230,7 @@ export const ExamModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
@@ -1206,7 +1238,7 @@ export const ExamModal: React.FC<{
             className="btn btn-primary"
             disabled={isOver100 && !confirmOver100}
           >
-            {editing ? 'Save Changes' : 'Add Test / Exam'}
+            {editing ? t.modals.exam.saveEdit : t.modals.exam.saveCreate}
           </button>
         </div>
       </div>
@@ -1221,6 +1253,7 @@ export const ActivityModal: React.FC<{
   onClose: () => void;
   onSave: (item: ActivityItem, isEdit: boolean) => void;
 }> = ({ editing = null, defaultDate, onClose, onSave }) => {
+  const { lang, t } = useLanguage();
   const [title, setTitle] = useState(editing?.title || '');
   const [category, setCategory] = useState<ActivityCategory>(
     editing?.category || 'Club / Society',
@@ -1258,7 +1291,7 @@ export const ActivityModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="activity-modal-title" className="modal-title">
-            {editing ? 'Edit Activity / Important Date' : 'Add Activity / Important Date'}
+            {editing ? t.modals.activity.editTitle : t.modals.activity.addTitle}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -1269,7 +1302,7 @@ export const ActivityModal: React.FC<{
           <div className="form-grid">
             <div className="form-field full-span">
               <label className="form-label" htmlFor="activity-title-input">
-                Activity / Milestone Title *
+                {t.modals.activity.title}
               </label>
               <input
                 id="activity-title-input"
@@ -1282,7 +1315,7 @@ export const ActivityModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="activity-category-select">
-                Category
+                {t.modals.activity.category}
               </label>
               <select
                 id="activity-category-select"
@@ -1290,17 +1323,25 @@ export const ActivityModal: React.FC<{
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ActivityCategory)}
               >
-                <option value="Club / Society">Club / Society</option>
-                <option value="Academic Milestone">Academic Milestone</option>
-                <option value="Workshop">Workshop</option>
-                <option value="Career Event">Career Event</option>
-                <option value="Personal">Personal</option>
+                {(
+                  [
+                    'Club / Society',
+                    'Academic Milestone',
+                    'Workshop',
+                    'Career Event',
+                    'Personal',
+                  ] as const
+                ).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {formatActivityCategory(cat, lang)}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="activity-date-input">
-                Date *
+                {t.modals.activity.date}
               </label>
               <input
                 id="activity-date-input"
@@ -1314,7 +1355,7 @@ export const ActivityModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="activity-time-input">
-                Time
+                {t.modals.activity.time}
               </label>
               <input
                 id="activity-time-input"
@@ -1327,7 +1368,7 @@ export const ActivityModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="activity-location-input">
-                Location
+                {t.modals.activity.location}
               </label>
               <input
                 id="activity-location-input"
@@ -1341,10 +1382,10 @@ export const ActivityModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="submit" form="activity-form" className="btn btn-primary">
-            {editing ? 'Save Activity' : 'Add to Calendar'}
+            {editing ? t.modals.activity.saveEdit : t.modals.activity.saveCreate}
           </button>
         </div>
       </div>
@@ -1359,6 +1400,7 @@ export const InternshipModal: React.FC<{
   onClose: () => void;
   onSave: (item: InternshipApplication, isEdit: boolean) => void;
 }> = ({ editing, defaultStage = 'Saved', onClose, onSave }) => {
+  const { lang, t } = useLanguage();
   const [company, setCompany] = useState(editing?.company || '');
   const [role, setRole] = useState(editing?.role || '');
   const [location, setLocation] = useState(editing?.location || '');
@@ -1399,7 +1441,7 @@ export const InternshipModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="internship-modal-title" className="modal-title">
-            {editing ? 'Edit Application' : 'Add Internship / Job Application'}
+            {editing ? t.modals.internship.editTitle : t.modals.internship.addTitle}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -1410,7 +1452,7 @@ export const InternshipModal: React.FC<{
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="intern-company-input">
-                Company *
+                {t.modals.internship.company}
               </label>
               <input
                 id="intern-company-input"
@@ -1423,7 +1465,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="intern-role-input">
-                Role / Programme *
+                {t.modals.internship.role}
               </label>
               <input
                 id="intern-role-input"
@@ -1436,7 +1478,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="intern-stage-select">
-                Pipeline Stage
+                {t.modals.internship.stage}
               </label>
               <select
                 id="intern-stage-select"
@@ -1444,18 +1486,19 @@ export const InternshipModal: React.FC<{
                 value={stage}
                 onChange={(e) => setStage(e.target.value as InternshipStage)}
               >
-                <option value="Saved">Saved</option>
-                <option value="Applied">Applied</option>
-                <option value="OA">Online Assessment (OA)</option>
-                <option value="Interview">Interview</option>
-                <option value="Offer">Offer</option>
-                <option value="Archived">Archived</option>
+                {(['Saved', 'Applied', 'OA', 'Interview', 'Offer', 'Archived'] as const).map(
+                  (st) => (
+                    <option key={st} value={st}>
+                      {formatInternshipStage(st, lang)}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
 
             <div className="form-field">
               <label className="form-label" htmlFor="intern-location-input">
-                Location
+                {t.modals.internship.location}
               </label>
               <input
                 id="intern-location-input"
@@ -1467,7 +1510,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="intern-deadline-input">
-                Application / Next Step Deadline
+                {t.modals.internship.deadline}
               </label>
               <input
                 id="intern-deadline-input"
@@ -1480,7 +1523,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="intern-applied-input">
-                Date Applied
+                {t.modals.internship.appliedDate}
               </label>
               <input
                 id="intern-applied-input"
@@ -1493,7 +1536,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field full-span">
               <label className="form-label" htmlFor="intern-url-input">
-                Application Portal URL
+                {t.modals.internship.portalUrl}
               </label>
               <input
                 id="intern-url-input"
@@ -1506,7 +1549,7 @@ export const InternshipModal: React.FC<{
 
             <div className="form-field full-span">
               <label className="form-label" htmlFor="intern-notes-input">
-                Notes / Interview Progress
+                {t.modals.internship.notes}
               </label>
               <input
                 id="intern-notes-input"
@@ -1520,10 +1563,10 @@ export const InternshipModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button type="submit" form="internship-form" className="btn btn-primary">
-            {editing ? 'Save Application' : 'Add Application'}
+            {editing ? t.modals.internship.saveEdit : t.modals.internship.saveCreate}
           </button>
         </div>
       </div>
@@ -1570,6 +1613,7 @@ export const WeightsManagerModal: React.FC<{
   onSaveBatch,
   onClose,
 }) => {
+  const { lang, t } = useLanguage();
   const [selectedSubId, setSelectedSubId] = useState(
     initialSubjectId || subjects[0]?.id || '',
   );
@@ -1693,8 +1737,8 @@ export const WeightsManagerModal: React.FC<{
 
   const targetRequirement = useMemo(() => {
     if (!simulatedSummary) return null;
-    return computeTargetGradeRequirement(simulatedSummary, targetPct);
-  }, [simulatedSummary, targetPct]);
+    return computeTargetGradeRequirement(simulatedSummary, targetPct, lang);
+  }, [simulatedSummary, targetPct, lang]);
 
   const handleSave = () => {
     if (overAllocatedSubjects.length > 0 && !confirmOver100) return;
@@ -1738,7 +1782,7 @@ export const WeightsManagerModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="weights-modal-title" className="modal-title">
-            Score Weights, Custom Max Points & &ldquo;What-If&rdquo; Grade Simulator
+            {t.modals.weights.title}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -1747,10 +1791,7 @@ export const WeightsManagerModal: React.FC<{
 
         <div className="modal-body">
           {subjects.length === 0 ? (
-            <div className="callout">
-              No subjects added yet. Click &ldquo;Add Subject&rdquo; first to set up your courses and
-              manage their score weights.
-            </div>
+            <div className="callout">{t.modals.weights.noSubjects}</div>
           ) : (
             <>
               <div
@@ -1764,7 +1805,7 @@ export const WeightsManagerModal: React.FC<{
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <label className="form-label" htmlFor="weights-subject-select">
-                    Subject:
+                    {t.modals.weights.subjectLabel}
                   </label>
                   <select
                     id="weights-subject-select"
@@ -1774,7 +1815,7 @@ export const WeightsManagerModal: React.FC<{
                   >
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.code} — {s.name} ({s.credits} cr)
+                        {s.code} — {s.name} ({s.credits} {t.common.creditsShort})
                       </option>
                     ))}
                   </select>
@@ -1791,29 +1832,29 @@ export const WeightsManagerModal: React.FC<{
                             : 'urgency-Medium'
                       }`}
                     >
-                      Total Weight: {actualSummary.totalAllocatedWeight}% / 100%
+                      {t.modals.weights.totalWeight(actualSummary.totalAllocatedWeight)}
                     </span>
                     <span className="badge badge-mono tag-slate">
                       {actualSummary.currentAveragePercent !== null &&
                       actualSummary.rawAveragePercent !== null
-                        ? `Actual: ${actualSummary.currentAveragePercent.toFixed(1)}% (${
-                            percentToLetterAndGpa(actualSummary.rawAveragePercent, gpaScale).letter
-                          })`
-                        : 'Actual: No graded items'}
+                        ? t.modals.weights.actualWithGrade(
+                            actualSummary.currentAveragePercent.toFixed(1),
+                            percentToLetterAndGpa(actualSummary.rawAveragePercent, gpaScale).letter,
+                          )
+                        : t.modals.weights.actualNoGrade}
                     </span>
                     {hasWhatIfActive &&
                       simulatedSummary &&
                       simulatedSummary.currentAveragePercent !== null &&
                       simulatedSummary.rawAveragePercent !== null && (
                         <span className="badge badge-mono tag-teal">
-                          What-If: {simulatedSummary.currentAveragePercent.toFixed(1)}% (
-                          {
+                          {t.modals.weights.whatIfWithGrade(
+                            simulatedSummary.currentAveragePercent.toFixed(1),
                             percentToLetterAndGpa(
                               simulatedSummary.rawAveragePercent,
                               gpaScale,
-                            ).letter
-                          }
-                          )
+                            ).letter,
+                          )}
                         </span>
                       )}
                   </div>
@@ -1834,12 +1875,12 @@ export const WeightsManagerModal: React.FC<{
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Target size={15} />
-                    <strong>Target Grade Calculator:</strong>
+                    <strong>{t.modals.weights.targetCalcTitle}</strong>
                     <span>{targetRequirement.message}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <label className="form-label" htmlFor="weights-target-pct">
-                      Goal (%):
+                      {t.modals.weights.goalLabel}
                     </label>
                     <input
                       id="weights-target-pct"
@@ -1866,12 +1907,12 @@ export const WeightsManagerModal: React.FC<{
                   <table className="notion-table notion-table-compact">
                     <thead>
                       <tr>
-                        <th>Assessment</th>
-                        <th>Kind</th>
-                        <th style={{ textAlign: 'right' }}>Weight (%)</th>
-                        <th style={{ textAlign: 'right' }}>Actual Score / Max</th>
-                        <th style={{ textAlign: 'right' }}>What-If Score</th>
-                        <th style={{ textAlign: 'right' }}>Weighted Pts</th>
+                        <th>{t.modals.weights.colAssessment}</th>
+                        <th>{t.modals.weights.colKind}</th>
+                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colWeight}</th>
+                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colActual}</th>
+                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colWhatIf}</th>
+                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colWeightedPts}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1879,7 +1920,7 @@ export const WeightsManagerModal: React.FC<{
                       draftExamsForSubject.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="empty-state">
-                            No assignments, tests, or exams linked to this subject yet.
+                            {t.modals.weights.emptyAssessments}
                           </td>
                         </tr>
                       ) : (
@@ -1904,7 +1945,9 @@ export const WeightsManagerModal: React.FC<{
                                 <td className="cell-wrap-title">{a.title}</td>
                                 <td>
                                   <span className="badge status-Not-Started">
-                                    Assignment ({a.workType})
+                                    {t.modals.weights.assignmentKind(
+                                      formatWorkType(a.workType, lang),
+                                    )}
                                   </span>
                                 </td>
                                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -1913,7 +1956,7 @@ export const WeightsManagerModal: React.FC<{
                                     min={0}
                                     max={100}
                                     step={0.5}
-                                    aria-label={`Weight for ${a.title}`}
+                                    aria-label={t.modals.weights.weightAria(a.title)}
                                     className="inline-number-input inline-num-compact"
                                     value={a.scoreWeight}
                                     onChange={(e) => {
@@ -1935,7 +1978,7 @@ export const WeightsManagerModal: React.FC<{
                                     min={0}
                                     step={0.5}
                                     placeholder="—"
-                                    aria-label={`Actual score for ${a.title}`}
+                                    aria-label={t.modals.weights.actualAria(a.title)}
                                     className="inline-number-input inline-num-compact"
                                     value={a.earnedScore ?? ''}
                                     onChange={(e) =>
@@ -1956,7 +1999,7 @@ export const WeightsManagerModal: React.FC<{
                                     type="number"
                                     min={1}
                                     step={1}
-                                    aria-label={`Max score for ${a.title}`}
+                                    aria-label={t.modals.weights.maxAria(a.title)}
                                     className="inline-number-input inline-num-max"
                                     value={a.maxScore}
                                     onChange={(e) =>
@@ -1975,8 +2018,8 @@ export const WeightsManagerModal: React.FC<{
                                     type="number"
                                     min={0}
                                     step={0.5}
-                                    placeholder="Simulate"
-                                    aria-label={`What-If score for ${a.title}`}
+                                    placeholder={t.common.simulatePlaceholder}
+                                    aria-label={t.modals.weights.whatIfAria(a.title)}
                                     className="inline-number-input"
                                     style={{ width: 70 }}
                                     value={draft?.whatIfScore ?? ''}
@@ -2027,7 +2070,9 @@ export const WeightsManagerModal: React.FC<{
                               <tr key={ex.id}>
                                 <td className="cell-wrap-title">{ex.title}</td>
                                 <td>
-                                  <span className="badge tag-amber">{ex.examType}</span>
+                                  <span className="badge tag-amber">
+                                    {formatExamType(ex.examType, lang)}
+                                  </span>
                                 </td>
                                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
@@ -2035,7 +2080,7 @@ export const WeightsManagerModal: React.FC<{
                                     min={0}
                                     max={100}
                                     step={0.5}
-                                    aria-label={`Weight for ${ex.title}`}
+                                    aria-label={t.modals.weights.weightAria(ex.title)}
                                     className="inline-number-input inline-num-compact"
                                     value={ex.scoreWeight}
                                     onChange={(e) => {
@@ -2057,7 +2102,7 @@ export const WeightsManagerModal: React.FC<{
                                     min={0}
                                     step={0.5}
                                     placeholder="—"
-                                    aria-label={`Actual score for ${ex.title}`}
+                                    aria-label={t.modals.weights.actualAria(ex.title)}
                                     className="inline-number-input inline-num-compact"
                                     value={ex.earnedScore ?? ''}
                                     onChange={(e) =>
@@ -2078,7 +2123,7 @@ export const WeightsManagerModal: React.FC<{
                                     type="number"
                                     min={1}
                                     step={1}
-                                    aria-label={`Max score for ${ex.title}`}
+                                    aria-label={t.modals.weights.maxAria(ex.title)}
                                     className="inline-number-input inline-num-max"
                                     value={ex.maxScore}
                                     onChange={(e) =>
@@ -2097,8 +2142,8 @@ export const WeightsManagerModal: React.FC<{
                                     type="number"
                                     min={0}
                                     step={0.5}
-                                    placeholder="Simulate"
-                                    aria-label={`What-If score for ${ex.title}`}
+                                    placeholder={t.common.simulatePlaceholder}
+                                    aria-label={t.modals.weights.whatIfAria(ex.title)}
                                     className="inline-number-input"
                                     style={{ width: 70 }}
                                     value={draft?.whatIfScore ?? ''}
@@ -2145,13 +2190,13 @@ export const WeightsManagerModal: React.FC<{
                   style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
                 >
                   <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <AlertTriangle size={14} /> Total Course Weight Exceeds 100%
+                    <AlertTriangle size={14} /> {t.modals.weights.over100Heading}
                   </strong>
                   <div>
                     {overAllocatedSubjects
                       .map((item) => `${item.code}: ${item.total}%`)
                       .join(' · ')}{' '}
-                    — Saving is blocked until weights total &le; 100% or you explicitly confirm below.
+                    {t.modals.weights.over100Suffix}
                   </div>
                   <label
                     style={{
@@ -2168,7 +2213,7 @@ export const WeightsManagerModal: React.FC<{
                       checked={confirmOver100}
                       onChange={(e) => setConfirmOver100(e.target.checked)}
                     />
-                    Confirm saving course weights exceeding 100% (extra credit allowed)
+                    {t.modals.weights.confirmOver100}
                   </label>
                 </div>
               )}
@@ -2178,7 +2223,7 @@ export const WeightsManagerModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           {subjects.length > 0 && (
             <button
@@ -2188,7 +2233,7 @@ export const WeightsManagerModal: React.FC<{
               disabled={overAllocatedSubjects.length > 0 && !confirmOver100}
               onClick={handleSave}
             >
-              Save Weights & Scores
+              {t.modals.weights.saveBtn}
             </button>
           )}
         </div>
@@ -2197,7 +2242,7 @@ export const WeightsManagerModal: React.FC<{
   );
 };
 
-/* 7. Workspace Settings, Multi-Semester Manager, GPA Scale & JSON Backup Modal */
+/* 7. Workspace Settings, Language, Multi-Semester Manager, GPA Scale & JSON Backup Modal */
 export const BackupSettingsModal: React.FC<{
   state: AcademicState;
   accountEmail?: string | null;
@@ -2212,6 +2257,7 @@ export const BackupSettingsModal: React.FC<{
     gpaScale: GpaScale,
   ) => void;
   onAddSemester: (title: string) => void;
+  onRenameSemester: (semesterId: string, newTitle: string) => void;
   onSwitchSemester: (semesterId: string) => void;
   onDeleteSemester: (semesterId: string) => void;
   onLoadSampleSemester: () => void;
@@ -2229,6 +2275,7 @@ export const BackupSettingsModal: React.FC<{
   onToggleGpaScale,
   onUpdateWorkspaceMeta,
   onAddSemester,
+  onRenameSemester,
   onSwitchSemester,
   onDeleteSemester,
   onLoadSampleSemester,
@@ -2237,12 +2284,24 @@ export const BackupSettingsModal: React.FC<{
   onClearAll,
   onClose,
 }) => {
+  const { lang, setLang, t } = useLanguage();
   const [semesterTitle, setSemesterTitle] = useState(state.semesterTitle);
   const [studentName, setStudentName] = useState(state.studentName);
   const [gpaScale, setGpaScale] = useState<GpaScale>(state.gpaScale);
   const [newTermTitle, setNewTermTitle] = useState('');
+  const [editingSemId, setEditingSemId] = useState<string | null>(null);
+  const [editingSemDraft, setEditingSemDraft] = useState('');
   const [feedback, setFeedback] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelectLanguage = (nextLang: 'en' | 'zh-HK') => {
+    setLang(nextLang);
+    setFeedback(
+      nextLang === 'zh-HK'
+        ? t.settings.languageFeedbackZh
+        : t.settings.languageFeedbackEn,
+    );
+  };
 
   const handleSelectGpaScale = (nextScale: GpaScale) => {
     setGpaScale(nextScale);
@@ -2250,8 +2309,23 @@ export const BackupSettingsModal: React.FC<{
       onToggleGpaScale(nextScale);
     }
     setFeedback(
-      `GPA scale set to ${nextScale} (${nextScale === '4.3' ? 'A+ = 4.3' : 'A = 4.0'}).`,
+      t.settings.gpaFeedback(
+        nextScale,
+        nextScale === '4.3' ? 'A+ = 4.3' : 'A = 4.0',
+      ),
     );
+  };
+
+  const handleCommitRowRename = (sem: SemesterTerm) => {
+    const trimmed = editingSemDraft.trim().slice(0, 120);
+    if (!trimmed) return;
+    onRenameSemester(sem.id, trimmed);
+    if (sem.id === state.activeSemesterId) {
+      setSemesterTitle(trimmed);
+    }
+    setEditingSemId(null);
+    setEditingSemDraft('');
+    setFeedback(t.settings.renamedFeedback(trimmed));
   };
 
   const handleExportJSON = () => {
@@ -2264,7 +2338,7 @@ export const BackupSettingsModal: React.FC<{
     a.download = `studydesk-backup-${toISODateOffset(0)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setFeedback('Exported JSON backup file.');
+    setFeedback(t.settings.exportedJsonFeedback);
   };
 
   const handleImportJSON = async (file: File | undefined) => {
@@ -2273,13 +2347,13 @@ export const BackupSettingsModal: React.FC<{
       const text = await file.text();
       const parsed = JSON.parse(text);
       if (!validateImportedState(parsed)) {
-        setFeedback('Invalid backup format: missing required academic collections.');
+        setFeedback(t.settings.importInvalidFeedback);
         return;
       }
       onImportState(parsed);
-      setFeedback('Workspace restored from JSON backup!');
+      setFeedback(t.settings.importSuccessFeedback);
     } catch {
-      setFeedback('Could not parse JSON backup file.');
+      setFeedback(t.settings.importParseErrorFeedback);
     }
   };
 
@@ -2289,13 +2363,13 @@ export const BackupSettingsModal: React.FC<{
     onAddSemester(trimmed);
     setSemesterTitle(trimmed);
     setNewTermTitle('');
-    setFeedback(`Created and switched to "${trimmed}".`);
+    setFeedback(t.settings.createdFeedback(trimmed));
   };
 
   const handleSaveSettings = () => {
     onUpdateWorkspaceMeta(
       studentName.trim() || 'My Study Desk',
-      semesterTitle.trim() || 'Fall 2026',
+      semesterTitle.trim().slice(0, 120) || 'Fall 2026',
       gpaScale,
     );
     onClose();
@@ -2314,7 +2388,7 @@ export const BackupSettingsModal: React.FC<{
       >
         <div className="modal-header">
           <h3 id="settings-modal-title" className="modal-title">
-            Settings
+            {t.settings.title}
           </h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
             <X size={15} />
@@ -2322,6 +2396,54 @@ export const BackupSettingsModal: React.FC<{
         </div>
 
         <div className="modal-body">
+          {/* Interface Language (English / 繁體中文) */}
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 8,
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>{t.settings.languageHeading}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                {t.settings.languageDesc}
+              </div>
+            </div>
+            <div
+              className="segmented-tabs"
+              role="radiogroup"
+              aria-label={t.settings.languageAria}
+            >
+              <button
+                type="button"
+                id="settings-lang-en"
+                role="radio"
+                aria-checked={lang === 'en'}
+                className={`segmented-tab ${lang === 'en' ? 'active' : ''}`}
+                onClick={() => handleSelectLanguage('en')}
+              >
+                {t.languageNameEn}
+              </button>
+              <button
+                type="button"
+                id="settings-lang-zh"
+                role="radio"
+                aria-checked={lang === 'zh-HK'}
+                className={`segmented-tab ${lang === 'zh-HK' ? 'active' : ''}`}
+                onClick={() => handleSelectLanguage('zh-HK')}
+              >
+                {t.languageNameZh}
+              </button>
+            </div>
+          </div>
+
           {/* Cross-Device Google Account Sync */}
           <div
             style={{
@@ -2337,11 +2459,14 @@ export const BackupSettingsModal: React.FC<{
             }}
           >
             <div>
-              <strong>Google Account Sync</strong>
+              <strong>{t.settings.googleSyncHeading}</strong>
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
                 {isSignedIn
-                  ? `Signed in as ${accountEmail || 'your Google Account'} · ${syncStatusLabel}`
-                  : 'Sign in with Google so your semesters, grades, and internship tracker stay synced across MacBook, Windows Desktop, and any browser.'}
+                  ? t.settings.googleSyncSignedIn(
+                      accountEmail || t.sidebar.googleAccountFallback,
+                      syncStatusLabel,
+                    )
+                  : t.settings.googleSyncSignedOut}
               </div>
             </div>
             <div>
@@ -2352,7 +2477,7 @@ export const BackupSettingsModal: React.FC<{
                   className="btn btn-sm"
                   onClick={onSignOutGoogle}
                 >
-                  Sign Out
+                  {t.sidebar.signOut}
                 </button>
               ) : (
                 <button
@@ -2361,7 +2486,7 @@ export const BackupSettingsModal: React.FC<{
                   className="btn btn-sm btn-primary"
                   onClick={onSignInGoogle}
                 >
-                  Sign in with Google
+                  {t.sidebar.signInGoogle}
                 </button>
               )}
             </div>
@@ -2389,12 +2514,16 @@ export const BackupSettingsModal: React.FC<{
               }}
             >
               <div>
-                <strong>GPA Grading Scale (4.0 or 4.3)</strong>
+                <strong>{t.settings.gpaHeading}</strong>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Choose your university grading scale for Term GPA, Cumulative GPA (cGPA), and What-If targets.
+                  {t.settings.gpaDesc}
                 </div>
               </div>
-              <div className="segmented-tabs" role="radiogroup" aria-label="GPA Scale">
+              <div
+                className="segmented-tabs"
+                role="radiogroup"
+                aria-label={t.settings.gpaScaleAria}
+              >
                 <button
                   type="button"
                   id="settings-gpa-4-0"
@@ -2403,7 +2532,7 @@ export const BackupSettingsModal: React.FC<{
                   className={`segmented-tab ${gpaScale === '4.0' ? 'active' : ''}`}
                   onClick={() => handleSelectGpaScale('4.0')}
                 >
-                  4.0 Scale (A = 4.0)
+                  {t.settings.gpa40}
                 </button>
                 <button
                   type="button"
@@ -2413,7 +2542,7 @@ export const BackupSettingsModal: React.FC<{
                   className={`segmented-tab ${gpaScale === '4.3' ? 'active' : ''}`}
                   onClick={() => handleSelectGpaScale('4.3')}
                 >
-                  4.3 Scale (A+ = 4.3)
+                  {t.settings.gpa43}
                 </button>
               </div>
             </div>
@@ -2429,7 +2558,7 @@ export const BackupSettingsModal: React.FC<{
           <div className="form-grid">
             <div className="form-field">
               <label className="form-label" htmlFor="settings-workspace-name">
-                Workspace Name
+                {t.settings.workspaceName}
               </label>
               <input
                 id="settings-workspace-name"
@@ -2441,18 +2570,19 @@ export const BackupSettingsModal: React.FC<{
 
             <div className="form-field">
               <label className="form-label" htmlFor="settings-semester-label">
-                Active Semester Title
+                {t.settings.activeSemesterTitle}
               </label>
               <input
                 id="settings-semester-label"
                 className="input-control"
+                maxLength={120}
                 value={semesterTitle}
                 onChange={(e) => setSemesterTitle(e.target.value)}
               />
             </div>
           </div>
 
-          {/* Multi-Semester Archive & Switcher */}
+          {/* Multi-Semester Archive & Switcher (with Per-Row Rename) */}
           <div
             style={{
               borderTop: '1px solid var(--border-subtle)',
@@ -2462,10 +2592,11 @@ export const BackupSettingsModal: React.FC<{
               gap: 10,
             }}
           >
-            <strong>Semesters & Archive ({state.semesters.length})</strong>
+            <strong>{t.settings.semestersHeading(state.semesters.length)}</strong>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {state.semesters.map((sem: SemesterTerm) => {
                 const isActive = sem.id === state.activeSemesterId;
+                const isEditingThis = editingSemId === sem.id;
                 return (
                   <div
                     key={sem.id}
@@ -2474,43 +2605,112 @@ export const BackupSettingsModal: React.FC<{
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 10,
+                      flexWrap: 'wrap',
                       padding: '7px 10px',
                       borderRadius: 6,
                       border: '1px solid var(--border-subtle)',
                       background: isActive ? 'var(--accent-primary-soft)' : 'var(--bg-subtle)',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <strong>{sem.title}</strong>
-                      <span className="badge badge-mono status-Not-Started">
-                        {sem.subjects.length} courses
-                      </span>
-                      {isActive && <span className="badge status-Submitted">Active</span>}
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {!isActive && (
+                    {isEditingThis ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          flex: 1,
+                          minWidth: 180,
+                        }}
+                      >
+                        <input
+                          id={`input-settings-rename-${sem.id}`}
+                          className="input-control"
+                          style={{ flex: 1, padding: '4px 8px' }}
+                          maxLength={120}
+                          autoFocus
+                          aria-label={t.settings.renameInputAria(sem.title)}
+                          value={editingSemDraft}
+                          onChange={(e) => setEditingSemDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitRowRename(sem);
+                            } else if (e.key === 'Escape') {
+                              setEditingSemId(null);
+                              setEditingSemDraft('');
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          id={`btn-settings-save-rename-${sem.id}`}
+                          className="btn btn-sm btn-primary"
+                          onClick={() => handleCommitRowRename(sem)}
+                        >
+                          <Check size={12} /> {t.common.save}
+                        </button>
                         <button
                           type="button"
                           className="btn btn-sm"
                           onClick={() => {
-                            onSwitchSemester(sem.id);
-                            setSemesterTitle(sem.title);
+                            setEditingSemId(null);
+                            setEditingSemDraft('');
                           }}
                         >
-                          Switch
+                          {t.common.cancel}
                         </button>
-                      )}
-                      {state.semesters.length > 1 && (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          aria-label={`Delete ${sem.title}`}
-                          onClick={() => onDeleteSemester(sem.id)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <strong>{sem.title}</strong>
+                          <span className="badge badge-mono status-Not-Started">
+                            {t.settings.coursesCount(sem.subjects.length)}
+                          </span>
+                          {isActive && (
+                            <span className="badge status-Submitted">
+                              {t.common.active}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            id={`btn-settings-rename-${sem.id}`}
+                            className="btn btn-sm"
+                            aria-label={t.settings.renameAria(sem.title)}
+                            onClick={() => {
+                              setEditingSemId(sem.id);
+                              setEditingSemDraft(sem.title);
+                            }}
+                          >
+                            <Pencil size={12} /> {t.settings.renameBtn}
+                          </button>
+                          {!isActive && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => {
+                                onSwitchSemester(sem.id);
+                                setSemesterTitle(sem.title);
+                              }}
+                            >
+                              {t.settings.switchBtn}
+                            </button>
+                          )}
+                          {state.semesters.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              aria-label={t.settings.deleteAria(sem.title)}
+                              onClick={() => onDeleteSemester(sem.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -2521,7 +2721,7 @@ export const BackupSettingsModal: React.FC<{
                 id="new-semester-title-input"
                 className="input-control"
                 style={{ flex: 1 }}
-                placeholder="New term name (e.g. Spring 2027)"
+                placeholder={t.settings.newTermPlaceholder}
                 value={newTermTitle}
                 onChange={(e) => setNewTermTitle(e.target.value)}
               />
@@ -2531,7 +2731,7 @@ export const BackupSettingsModal: React.FC<{
                 className="btn"
                 onClick={handleCreateTerm}
               >
-                <Plus size={13} /> Add Semester
+                <Plus size={13} /> {t.settings.addSemesterBtn}
               </button>
             </div>
           </div>
@@ -2546,10 +2746,9 @@ export const BackupSettingsModal: React.FC<{
               gap: 10,
             }}
           >
-            <strong>Semester Presets & Portable JSON Backup</strong>
+            <strong>{t.settings.presetsHeading}</strong>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              Sign in with Google to save and sync your academic planner across devices, load your
-              2627 S1 planner or sample semester, or export/import JSON backups anytime.
+              {t.settings.presetsDesc}
             </div>
 
             <input
@@ -2569,10 +2768,10 @@ export const BackupSettingsModal: React.FC<{
                 onClick={() => {
                   onLoadNotion2627S1();
                   setSemesterTitle('2627 S1');
-                  setFeedback('Loaded 2627 S1 courses, timetable, assignments, exams, and internships.');
+                  setFeedback(t.settings.load2627S1Feedback);
                 }}
               >
-                <Sparkles size={14} /> Load 2627 S1 Planner
+                <Sparkles size={14} /> {t.settings.load2627S1}
               </button>
               <button
                 type="button"
@@ -2580,20 +2779,20 @@ export const BackupSettingsModal: React.FC<{
                 className="btn"
                 onClick={() => {
                   onLoadSampleSemester();
-                  setFeedback('Loaded sample semester courses, schedule, assessments, and internships.');
+                  setFeedback(t.settings.loadSampleFeedback);
                 }}
               >
-                <Sparkles size={14} /> Load Sample Semester
+                <Sparkles size={14} /> {t.settings.loadSample}
               </button>
               <button type="button" className="btn" onClick={handleExportJSON}>
-                <Download size={14} /> Export JSON Backup
+                <Download size={14} /> {t.settings.exportJson}
               </button>
               <button
                 type="button"
                 className="btn"
                 onClick={() => importInputRef.current?.click()}
               >
-                <FileUp size={14} /> Import JSON Backup
+                <FileUp size={14} /> {t.settings.importJson}
               </button>
               <button
                 type="button"
@@ -2601,10 +2800,10 @@ export const BackupSettingsModal: React.FC<{
                 className="btn btn-danger"
                 onClick={() => {
                   onClearAll();
-                  setFeedback('Cleared workspace to an empty slate.');
+                  setFeedback(t.settings.clearAllFeedback);
                 }}
               >
-                <Trash2 size={14} /> Clear All Data
+                <Trash2 size={14} /> {t.settings.clearAll}
               </button>
             </div>
 
@@ -2614,10 +2813,10 @@ export const BackupSettingsModal: React.FC<{
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onClose}>
-            Close
+            {t.common.close}
           </button>
           <button type="button" className="btn btn-primary" onClick={handleSaveSettings}>
-            Save Settings
+            {t.settings.saveSettings}
           </button>
         </div>
       </div>

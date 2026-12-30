@@ -8,10 +8,12 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
+  Globe,
   GraduationCap,
   LayoutDashboard,
   LogIn,
   Menu,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -49,10 +51,16 @@ import {
   computeTimeRemaining,
   createId,
   normalizeAcademicState,
-  pluralize,
+  renameSemesterInState,
   syncActiveSemesterMirrors,
   toISODateOffset,
 } from './utils/academicMath';
+import { useLanguage } from './i18n/LanguageContext';
+import {
+  formatCreditsCount,
+  formatDayOfWeek,
+  formatTermsCount,
+} from './i18n/translations';
 import { downloadSemesterIcs } from './utils/exportIcs';
 import { exportWholePageToPdf } from './utils/exportPdf';
 import { useIsMobile } from './utils/useIsMobile';
@@ -158,6 +166,14 @@ function readLegacyLocalSnapshotForMigration(): AcademicState | null {
 }
 
 export function App() {
+  const { lang, toggleLang, t } = useLanguage();
+  const langRef = useRef(lang);
+  const tRef = useRef(t);
+  useEffect(() => {
+    langRef.current = lang;
+    tRef.current = t;
+  }, [lang, t]);
+
   const isMobile = useIsMobile();
   const [state, setState] = useState<AcademicState>(() => buildInitialAcademicState());
   const stateRef = useRef<AcademicState>(state);
@@ -202,9 +218,11 @@ export function App() {
   });
   const [now, setNow] = useState(() => new Date());
 
-  // Quick inline new-semester prompt banner state
+  // Quick inline new-semester & rename-semester prompt banner state
   const [newSemPromptOpen, setNewSemPromptOpen] = useState(false);
   const [newSemNameDraft, setNewSemNameDraft] = useState('');
+  const [renameSemOpen, setRenameSemOpen] = useState(false);
+  const [renameSemDraft, setRenameSemDraft] = useState('');
 
   // Modal states
   const [subjectModal, setSubjectModal] = useState<{
@@ -334,7 +352,7 @@ export function App() {
                 message:
                   err instanceof Error
                     ? err.message
-                    : 'Could not save initial workspace.',
+                    : tRef.current.banners.saveInitialWorkspaceError,
                 showExternalLink: false,
               });
             });
@@ -352,7 +370,11 @@ export function App() {
       onSyncError: (errInfo) => {
         setSyncStatus('error');
         setAuthBanner({
-          message: `Sync permission or connection issue (${errInfo.operationType} on ${errInfo.path}): ${errInfo.error}`,
+          message: tRef.current.banners.syncPermissionError(
+            errInfo.operationType,
+            errInfo.path || 'workspace',
+            errInfo.error,
+          ),
           showExternalLink: false,
         });
       },
@@ -416,9 +438,7 @@ export function App() {
         pendingSaveUpdaterRef.current = null;
         setState((prev) => computeNext(prev));
         setAuthBanner({
-          message:
-            outcome.message ||
-            'Sign in with Google to save and sync your changes across devices.',
+          message: outcome.message || tRef.current.banners.signInPromptSave,
           showExternalLink: outcome.needsExternalBrowserLink,
         });
         return;
@@ -447,7 +467,10 @@ export function App() {
         pendingSaveUpdaterRef.current = null;
         setSyncStatus('error');
         setAuthBanner({
-          message: err instanceof Error ? err.message : 'Could not save changes.',
+          message:
+            err instanceof Error
+              ? err.message
+              : tRef.current.banners.saveChangesError,
           showExternalLink: false,
         });
       }
@@ -468,7 +491,10 @@ export function App() {
     } catch (err) {
       setSyncStatus('error');
       setAuthBanner({
-        message: err instanceof Error ? err.message : 'Could not save changes.',
+        message:
+          err instanceof Error
+            ? err.message
+            : tRef.current.banners.saveChangesError,
         showExternalLink: false,
       });
     }
@@ -538,8 +564,7 @@ export function App() {
         if (msg.includes('401 Unauthorized')) {
           setCalendarNotice({
             tone: 'warning',
-            message:
-              'Google Calendar session expired. Click Two-Way Sync Google Calendar to authorize again.',
+            message: tRef.current.gcal.sessionExpiredWarning,
           });
         }
       }
@@ -644,6 +669,20 @@ export function App() {
         semesters: [...prev.semesters, newTerm],
       }),
     );
+  };
+
+  const handleRenameSemester = (semesterId: string, newTitle: string) => {
+    const trimmed = newTitle.trim().slice(0, 120);
+    if (!trimmed) return;
+    void commitWorkspaceChange((prev) =>
+      renameSemesterInState(prev, semesterId, trimmed),
+    );
+  };
+
+  const openRenameActiveSemester = () => {
+    setNewSemPromptOpen(false);
+    setRenameSemDraft(state.semesterTitle);
+    setRenameSemOpen(true);
   };
 
   const handleDeleteSemester = (semesterId: string) => {
@@ -771,7 +810,7 @@ export function App() {
     const raw = err instanceof Error ? err.message : String(err);
     if (raw.includes('client ID is not configured')) {
       return {
-        message: 'Google Calendar authorization is not configured yet for this deployment.',
+        message: tRef.current.gcal.notConfigured,
         showExternal: false,
       };
     }
@@ -782,13 +821,12 @@ export function App() {
       raw.includes('timeout')
     ) {
       return {
-        message:
-          'Google authorization popup could not complete inside this window. Open StudyDesk in a full browser tab to authorize Google Calendar.',
+        message: tRef.current.gcal.popupBlocked,
         showExternal: true,
       };
     }
     return {
-      message: raw || 'Could not sync with Google Calendar. Please try again.',
+      message: raw || tRef.current.gcal.genericError,
       showExternal: false,
     };
   };
@@ -840,7 +878,11 @@ export function App() {
         id: asg.id,
         action: isUpdate ? 'Update' : 'Create',
         title: sub ? `${sub.code}: ${asg.title}` : asg.title,
-        detail: `Due ${asg.pushDate} at ${asg.dueTime || '23:59'} · ${asg.scoreWeight}% weight`,
+        detail: t.gcal.dueDetail(
+          asg.pushDate,
+          asg.dueTime || '23:59',
+          asg.scoreWeight,
+        ),
       };
     });
 
@@ -872,16 +914,18 @@ export function App() {
       }));
       setCalendarNotice({
         tone: 'success',
-        message: `Synced ${patches.length} assignment ${patches.length === 1 ? 'deadline' : 'deadlines'} to Google Calendar with 1-week, 3-day, and 1-day reminders.`,
+        message: tRef.current.gcal.syncedAssignmentsMsg(patches.length),
       });
     };
 
     setCalendarConfirmState({
       open: true,
-      title: 'Add Assignment Deadlines to Google Calendar',
-      description:
-        'Each deadline below will be created or updated in your primary Google Calendar with popup reminders before the due time.',
-      actionLabel: validItems.length === 1 ? 'Confirm & Sync Deadline' : `Confirm & Sync (${validItems.length})`,
+      title: t.gcal.addAssignmentsTitle,
+      description: t.gcal.addAssignmentsDesc,
+      actionLabel:
+        validItems.length === 1
+          ? t.gcal.confirmSyncSingleDeadline
+          : t.gcal.confirmSyncMultipleDeadlines(validItems.length),
       showReminderNote: true,
       items: confirmItems,
       isBusy: false,
@@ -897,22 +941,21 @@ export function App() {
       await deleteGoogleCalendarEvents(deletions.map((d) => d.eventId));
       setCalendarNotice({
         tone: 'success',
-        message: `Removed ${deletions.length} deleted assignment ${deletions.length === 1 ? 'event' : 'events'} from Google Calendar.`,
+        message: tRef.current.gcal.removedAssignmentsMsg(deletions.length),
       });
     };
 
     setCalendarConfirmState({
       open: true,
-      title: 'Remove Assignment Event from Google Calendar?',
-      description:
-        'You removed an assignment that is linked to Google Calendar. Confirm to delete its matching calendar reminder event.',
-      actionLabel: 'Delete from Calendar',
+      title: t.gcal.removeAssignmentTitle,
+      description: t.gcal.removeAssignmentDesc,
+      actionLabel: t.gcal.deleteFromCalendarBtn,
       showReminderNote: false,
       items: deletions.map((d) => ({
         id: d.eventId,
         action: 'Delete',
         title: d.label,
-        detail: d.subtitle || 'Linked Google Calendar deadline event',
+        detail: d.subtitle || t.gcal.linkedDeadlineFallback,
       })),
       isBusy: false,
       error: null,
@@ -935,19 +978,19 @@ export function App() {
         id: `create-${c.slot.id}`,
         action: 'Create' as const,
         title: c.summaryPreview,
-        detail: `${c.detailPreview} · Repeats weekly`,
+        detail: t.gcal.repeatsWeeklySuffix(c.detailPreview),
       })),
       ...plan.outboundUpdates.map((u) => ({
         id: `update-${u.slot.id}`,
         action: 'Update' as const,
         title: u.summaryPreview,
-        detail: `${u.detailPreview} · Updates synced details`,
+        detail: t.gcal.updatesSyncedSuffix(u.detailPreview),
       })),
       ...plan.outboundDeletions.map((d) => ({
         id: `del-${d.eventId}`,
         action: 'Delete' as const,
         title: d.label,
-        detail: d.subtitle || 'Removes linked recurring class series',
+        detail: d.subtitle || t.gcal.removeRecurringFallback,
       })),
     ];
 
@@ -1009,19 +1052,16 @@ export function App() {
         parts.push(...inboundSummary);
       }
       if (patches.length > 0) {
-        parts.push(
-          `Synced ${patches.length} class ${patches.length === 1 ? 'session' : 'sessions'} to Google Calendar.`,
-        );
+        parts.push(tRef.current.gcal.syncedSessionsMsg(patches.length));
       }
       if (effectivePlan.outboundDeletions.length > 0) {
         parts.push(
-          `Removed ${effectivePlan.outboundDeletions.length} class ${effectivePlan.outboundDeletions.length === 1 ? 'series' : 'series'} from Google Calendar.`,
+          tRef.current.gcal.removedSeriesMsg(effectivePlan.outboundDeletions.length),
         );
       }
       setCalendarNotice({
         tone: 'success',
-        message:
-          parts.join(' · ') || 'Google Calendar and your timetable are up to date.',
+        message: parts.join(' · ') || tRef.current.gcal.upToDate,
       });
     };
 
@@ -1053,6 +1093,12 @@ export function App() {
       const subject =
         subjects.find((s) => s.id === slot.subjectId) ||
         subjects.find((s) => s.code.toLowerCase() === slot.courseCode.toLowerCase());
+      const detail = t.gcal.slotDetailPreview(
+        formatDayOfWeek(slot.day, lang),
+        slot.startTime,
+        slot.endTime,
+        (slot.room || t.common.tba).trim(),
+      );
       if (!slot.googleCalendarEventId) {
         if (includeUnlinked) {
           outboundCreates.push({
@@ -1060,7 +1106,7 @@ export function App() {
             subject,
             reason: 'create',
             summaryPreview: `${slot.courseCode} (${slot.sessionType}) — ${slot.courseTitle}`,
-            detailPreview: `${slot.day} ${slot.startTime}–${slot.endTime} · Venue: ${(slot.room || 'TBA').trim()}`,
+            detailPreview: detail,
           });
         }
       } else {
@@ -1071,7 +1117,7 @@ export function App() {
             subject,
             reason: 'update',
             summaryPreview: `${slot.courseCode} (${slot.sessionType}) — ${slot.courseTitle}`,
-            detailPreview: `${slot.day} ${slot.startTime}–${slot.endTime} · Venue: ${(slot.room || 'TBA').trim()}`,
+            detailPreview: detail,
           });
         }
       }
@@ -1096,7 +1142,7 @@ export function App() {
     if (!isGoogleClientIdConfigured()) {
       setCalendarNotice({
         tone: 'danger',
-        message: 'Google Calendar authorization is not configured for this build.',
+        message: t.gcal.notConfigured,
       });
       return;
     }
@@ -1122,14 +1168,18 @@ export function App() {
           subject: currentTerm.subjects.find((sub) => sub.id === slot.subjectId),
           reason: 'update' as const,
           summaryPreview: `${slot.courseCode} (${slot.sessionType}) — ${slot.courseTitle}`,
-          detailPreview: `${slot.day} ${slot.startTime}–${slot.endTime} · Venue: ${(slot.room || 'TBA').trim()} · Check & sync both directions`,
+          detailPreview: t.gcal.slotCheckBothDirections(
+            formatDayOfWeek(slot.day, lang),
+            slot.startTime,
+            slot.endTime,
+            (slot.room || t.common.tba).trim(),
+          ),
         }));
       }
       openConfirmForTimetablePlan(previewPlan, {
-        title: 'Two-Way Sync Timetable with Google Calendar',
-        description:
-          'Syncs course name, venue, time, weekday, session type, instructor, and notes both ways with your primary Google Calendar. Changes made on either side stay aligned.',
-        actionLabel: 'Confirm Sync',
+        title: t.gcal.twoWaySyncTitle,
+        description: t.gcal.twoWaySyncDesc,
+        actionLabel: t.gcal.defaultConfirmLabel,
         inspectLinkedOnConfirm: true,
         targetSlotIds,
         includeUnlinked: true,
@@ -1169,12 +1219,12 @@ export function App() {
         openConfirmForTimetablePlan(
           { ...plan, inboundPulls: [], remoteDeletions: [] },
           {
-            title: 'Push Timetable Updates to Google Calendar',
+            title: tRef.current.gcal.pushUpdatesTitle,
             description:
               inboundSummary.length > 0
-                ? `Pulled ${inboundSummary.length} update(s) from Google Calendar. Confirm to sync the remaining local class sessions.`
-                : 'Confirm to create or update these recurring weekly class sessions in your primary Google Calendar.',
-            actionLabel: 'Confirm Sync',
+                ? tRef.current.gcal.pushUpdatesDescPulled(inboundSummary.length)
+                : tRef.current.gcal.pushUpdatesDescDefault,
+            actionLabel: tRef.current.gcal.defaultConfirmLabel,
             inspectLinkedOnConfirm: false,
           },
         );
@@ -1186,7 +1236,7 @@ export function App() {
       } else {
         setCalendarNotice({
           tone: 'success',
-          message: 'Google Calendar and your timetable are already up to date.',
+          message: tRef.current.gcal.upToDate,
         });
       }
     } catch (err) {
@@ -1221,15 +1271,19 @@ export function App() {
             {
               eventId: removedSlot.googleCalendarEventId,
               label: `${removedSlot.courseCode} (${removedSlot.sessionType}) — ${removedSlot.courseTitle}`,
-              subtitle: `${removedSlot.day} ${removedSlot.startTime}–${removedSlot.endTime} · Venue: ${(removedSlot.room || 'TBA').trim()}`,
+              subtitle: t.gcal.slotDetailPreview(
+                formatDayOfWeek(removedSlot.day, lang),
+                removedSlot.startTime,
+                removedSlot.endTime,
+                (removedSlot.room || t.common.tba).trim(),
+              ),
             },
           ],
         },
         {
-          title: 'Remove Deleted Class from Google Calendar?',
-          description:
-            'This class session was linked to Google Calendar. Confirm to delete the recurring series from your calendar too.',
-          actionLabel: 'Delete from Calendar',
+          title: t.gcal.removeDeletedClassTitle,
+          description: t.gcal.removeDeletedClassDesc,
+          actionLabel: t.gcal.deleteFromCalendarBtn,
         },
       );
     }
@@ -1286,7 +1340,12 @@ export function App() {
       .map((s) => ({
         eventId: s.googleCalendarEventId as string,
         label: `${s.courseCode} (${s.sessionType}) — ${s.courseTitle}`,
-        subtitle: `${s.day} ${s.startTime}–${s.endTime} · Venue: ${(s.room || 'TBA').trim()}`,
+        subtitle: t.gcal.slotDetailPreview(
+          formatDayOfWeek(s.day, lang),
+          s.startTime,
+          s.endTime,
+          (s.room || t.common.tba).trim(),
+        ),
       }));
 
     const changedLinkedSlots: TimetableSyncPlan['outboundUpdates'] = slots
@@ -1300,7 +1359,12 @@ export function App() {
         subject,
         reason: 'update' as const,
         summaryPreview: `${slot.courseCode} (${slot.sessionType}) — ${slot.courseTitle}`,
-        detailPreview: `${slot.day} ${slot.startTime}–${slot.endTime} · Venue: ${(slot.room || 'TBA').trim()}`,
+        detailPreview: t.gcal.slotDetailPreview(
+          formatDayOfWeek(slot.day, lang),
+          slot.startTime,
+          slot.endTime,
+          (slot.room || t.common.tba).trim(),
+        ),
       }));
 
     updateActiveSemester((term) => {
@@ -1341,10 +1405,9 @@ export function App() {
           outboundDeletions: removedLinkedSlots,
         },
         {
-          title: `Sync ${subject.code} Timetable Changes to Google Calendar?`,
-          description:
-            'Your updated course name, venue, time, or details differ from the linked Google Calendar event(s). Confirm to push these updates.',
-          actionLabel: 'Sync Changes',
+          title: t.gcal.syncSubjectChangesTitle(subject.code),
+          description: t.gcal.syncSubjectChangesDesc,
+          actionLabel: t.gcal.syncChangesBtn,
         },
       );
     }
@@ -1378,7 +1441,7 @@ export function App() {
       .map((s) => ({
         eventId: s.googleCalendarEventId as string,
         label: `${s.courseCode} (${s.sessionType}) — ${s.courseTitle}`,
-        subtitle: `${s.day} ${s.startTime}–${s.endTime}`,
+        subtitle: `${formatDayOfWeek(s.day, lang)} ${s.startTime}–${s.endTime}`,
       }));
 
     updateActiveSemester((term) => {
@@ -1411,10 +1474,9 @@ export function App() {
           outboundDeletions: removedLinkedSlots,
         },
         {
-          title: 'Remove Deleted Subject Classes from Google Calendar?',
-          description:
-            'Confirm to delete the recurring Google Calendar series for the removed subject.',
-          actionLabel: 'Delete from Calendar',
+          title: t.gcal.removeDeletedSubjectTitle,
+          description: t.gcal.removeDeletedSubjectDesc,
+          actionLabel: t.gcal.deleteFromCalendarBtn,
         },
       );
     }
@@ -1467,7 +1529,10 @@ export function App() {
         {
           eventId: removed.googleCalendarEventId,
           label: removed.title,
-          subtitle: `Due ${removed.pushDate} at ${removed.dueTime || '23:59'}`,
+          subtitle: t.gcal.dueOnlySubtitle(
+            removed.pushDate,
+            removed.dueTime || '23:59',
+          ),
         },
       ]);
     }
@@ -1606,40 +1671,40 @@ export function App() {
   };
 
   const navItems: SidebarNavItem[] = [
-    { id: 'overview', label: 'All-in-One Overview', icon: LayoutDashboard },
+    { id: 'overview', label: t.nav.overview, icon: LayoutDashboard },
     {
       id: 'timetable',
-      label: 'Class Timetable',
+      label: t.nav.timetable,
       icon: CalendarClock,
       count: state.timetable.length,
     },
     {
       id: 'subjects',
-      label: 'Subjects Gallery',
+      label: t.nav.subjects,
       icon: BookOpen,
       count: state.subjects.length,
     },
     {
       id: 'assignments',
-      label: 'Assignments & Projects',
+      label: t.nav.assignments,
       icon: ClipboardList,
       count: state.assignments.filter((a) => a.status !== 'Submitted').length,
     },
     {
       id: 'exams',
-      label: 'Tests & Exams',
+      label: t.nav.exams,
       icon: GraduationCap,
       count: state.exams.filter((e) => e.status !== 'Completed').length,
     },
     {
       id: 'calendar',
-      label: 'Due-Date Calendar',
+      label: t.nav.calendar,
       icon: CalendarDays,
       count: overviewStats.openDatedCalendarItemsCount,
     },
     {
       id: 'internships',
-      label: 'Internships & Jobs',
+      label: t.nav.internships,
       icon: Briefcase,
       count: state.internships.length,
     },
@@ -1676,12 +1741,12 @@ export function App() {
 
   const syncStatusLabel =
     syncStatus === 'saving'
-      ? 'Saving changes...'
+      ? t.sidebar.syncStatusSaving
       : syncStatus === 'synced'
-        ? 'Synced across devices'
+        ? t.sidebar.syncStatusSynced
         : syncStatus === 'error'
-          ? 'Sync error'
-          : 'Not signed in';
+          ? t.sidebar.syncStatusError
+          : t.sidebar.syncStatusSignedOut;
 
   const standaloneUrl = getStandaloneBrowserUrl();
   const inEmbeddedPreview = isEmbeddedPreviewIframe();
@@ -1720,7 +1785,11 @@ export function App() {
         }}
         onSelectTab={setActiveTab}
         onSwitchSemester={handleSwitchSemester}
-        onPromptNewSemester={() => setNewSemPromptOpen(true)}
+        onPromptRenameSemester={openRenameActiveSemester}
+        onPromptNewSemester={() => {
+          setRenameSemOpen(false);
+          setNewSemPromptOpen(true);
+        }}
         onAddSubject={() => setSubjectModal({ open: true, editing: null })}
         onAddAssignment={() => setAssignmentModal({ open: true, editing: null })}
         onAddExam={() => setExamModal({ open: true, editing: null })}
@@ -1730,7 +1799,7 @@ export function App() {
         onExportPdf={handleExportPdf}
         onQuickExportJson={handleQuickExportJSON}
         onOpenSettings={() => setSettingsOpen(true)}
-        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        onToggleTheme={() => setTheme((prevTheme) => (prevTheme === 'light' ? 'dark' : 'light'))}
       />
 
       {/* Main Content Area */}
@@ -1743,14 +1812,14 @@ export function App() {
                   type="button"
                   id="btn-mobile-drawer"
                   className="mobile-drawer-trigger"
-                  aria-label="Open navigation menu"
+                  aria-label={t.mobileNav.openMenuAria}
                   onClick={() => setMobileDrawerOpen(true)}
                 >
                   <Menu size={17} />
                 </button>
                 <select
                   id="mobile-semester-select"
-                  aria-label="Switch active semester"
+                  aria-label={t.header.switchTermAria}
                   className="mobile-term-select"
                   value={state.activeSemesterId}
                   onChange={(e) => handleSwitchSemester(e.target.value)}
@@ -1761,6 +1830,16 @@ export function App() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  id="btn-mobile-rename-semester"
+                  className="mobile-rename-term-btn"
+                  aria-label={t.header.renameTermAria}
+                  title={t.header.renameTermAria}
+                  onClick={openRenameActiveSemester}
+                >
+                  <Pencil size={13} />
+                </button>
               </div>
 
               <div className="mobile-topbar-right">
@@ -1776,7 +1855,7 @@ export function App() {
                           : ''
                     }`}
                     style={{ cursor: 'pointer' }}
-                    title={account.email || 'Account sync settings'}
+                    title={account.email || t.settings.title}
                     onClick={() => setSettingsOpen(true)}
                   >
                     {syncStatus === 'saving' ? (
@@ -1784,7 +1863,11 @@ export function App() {
                     ) : (
                       <CheckCircle2 size={11} />
                     )}
-                    <span>{syncStatus === 'saving' ? 'Saving' : 'Synced'}</span>
+                    <span>
+                      {syncStatus === 'saving'
+                        ? t.mobileNav.saving
+                        : t.mobileNav.synced}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -1793,7 +1876,7 @@ export function App() {
                     id="btn-google-signin"
                     onClick={() => void handleSignInGoogle()}
                   >
-                    <LogIn size={13} /> Sign in
+                    <LogIn size={13} /> {t.mobileNav.signInBtn}
                   </button>
                 )}
 
@@ -1803,7 +1886,7 @@ export function App() {
                   className="btn btn-sm btn-primary"
                   onClick={() => setMobileQuickSheetOpen(true)}
                 >
-                  <Plus size={14} /> Add
+                  <Plus size={14} /> {t.mobileNav.addBtn}
                 </button>
               </div>
             </div>
@@ -1830,9 +1913,8 @@ export function App() {
               data-pdf-hide="true"
             >
               <div style={{ fontSize: 12.5 }}>
-                <strong>Account Sign-In:</strong>{' '}
-                {authBanner?.message ||
-                  'Embedded preview windows block Google Sign-In popups. Open StudyDesk in a full browser tab to sign in and sync across devices.'}
+                <strong>{t.banners.accountSignInLabel}</strong>{' '}
+                {authBanner?.message || t.banners.embeddedPreviewMsg}
               </div>
               <div
                 style={{
@@ -1851,7 +1933,7 @@ export function App() {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <ExternalLink size={13} /> Open in Browser to Sign In
+                      <ExternalLink size={13} /> {t.banners.openInBrowserSignIn}
                     </a>
                   )}
                 {authBanner && (
@@ -1860,7 +1942,7 @@ export function App() {
                     className="btn btn-sm"
                     onClick={() => setAuthBanner(null)}
                   >
-                    Dismiss
+                    {t.common.dismiss}
                   </button>
                 )}
               </div>
@@ -1895,8 +1977,76 @@ export function App() {
                 className="btn btn-sm"
                 onClick={() => setCalendarNotice(null)}
               >
-                Dismiss
+                {t.common.dismiss}
               </button>
+            </div>
+          )}
+
+          {/* Quick Inline Rename Active Semester Banner */}
+          {renameSemOpen && (
+            <div
+              className="onboarding-banner"
+              id="rename-semester-banner"
+              data-pdf-hide="true"
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  flex: 1,
+                }}
+              >
+                <strong>{t.banners.renameSemesterLabel}</strong>
+                <input
+                  id="inline-rename-semester-input"
+                  className="input-control"
+                  style={{ minWidth: 200 }}
+                  maxLength={120}
+                  autoFocus
+                  placeholder={t.banners.renameSemesterPlaceholder}
+                  value={renameSemDraft}
+                  onChange={(e) => setRenameSemDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && renameSemDraft.trim()) {
+                      handleRenameSemester(state.activeSemesterId, renameSemDraft);
+                      setRenameSemOpen(false);
+                      setRenameSemDraft('');
+                    } else if (e.key === 'Escape') {
+                      setRenameSemOpen(false);
+                      setRenameSemDraft('');
+                    }
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setRenameSemOpen(false);
+                    setRenameSemDraft('');
+                  }}
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  id="btn-confirm-inline-rename-semester"
+                  className="btn btn-sm btn-primary"
+                  disabled={!renameSemDraft.trim()}
+                  onClick={() => {
+                    if (renameSemDraft.trim()) {
+                      handleRenameSemester(state.activeSemesterId, renameSemDraft);
+                      setRenameSemOpen(false);
+                      setRenameSemDraft('');
+                    }
+                  }}
+                >
+                  {t.banners.saveName}
+                </button>
+              </div>
             </div>
           )}
 
@@ -1912,13 +2062,23 @@ export function App() {
                   flex: 1,
                 }}
               >
-                <strong>Create New Semester:</strong>
+                <strong>{t.banners.createNewSemesterLabel}</strong>
                 <input
                   id="inline-new-semester-input"
                   className="input-control"
-                  placeholder="e.g. Spring 2027"
+                  placeholder={t.banners.newSemesterPlaceholder}
                   value={newSemNameDraft}
                   onChange={(e) => setNewSemNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newSemNameDraft.trim()) {
+                      handleAddSemester(newSemNameDraft.trim());
+                      setNewSemNameDraft('');
+                      setNewSemPromptOpen(false);
+                    } else if (e.key === 'Escape') {
+                      setNewSemPromptOpen(false);
+                      setNewSemNameDraft('');
+                    }
+                  }}
                 />
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -1930,7 +2090,7 @@ export function App() {
                     setNewSemNameDraft('');
                   }}
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="button"
@@ -1944,7 +2104,7 @@ export function App() {
                     }
                   }}
                 >
-                  Create & Switch
+                  {t.banners.createAndSwitch}
                 </button>
               </div>
             </div>
@@ -1958,7 +2118,7 @@ export function App() {
               data-pdf-hide="true"
             >
               <div>
-                <strong>{state.semesterTitle} is ready for your courses.</strong>
+                <strong>{t.banners.emptyTitle(state.semesterTitle)}</strong>
                 <div
                   style={{
                     fontSize: 12.5,
@@ -1967,8 +2127,8 @@ export function App() {
                   }}
                 >
                   {account
-                    ? 'Add your subjects and deadlines, load your 2627 S1 Student Planner, or load a sample semester — every update syncs automatically to your Google Account.'
-                    : 'Sign in with Google so your workspace stays synced across your phone, MacBook, and Windows Desktop, or load your 2627 S1 planner or sample semester to get started.'}
+                    ? t.banners.emptyDescSignedIn
+                    : t.banners.emptyDescSignedOut}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1978,7 +2138,7 @@ export function App() {
                   className="btn btn-sm btn-primary"
                   onClick={handleLoadNotion2627S1}
                 >
-                  <Sparkles size={13} /> Load 2627 S1 Planner
+                  <Sparkles size={13} /> {t.banners.load2627S1}
                 </button>
                 <button
                   type="button"
@@ -1986,7 +2146,7 @@ export function App() {
                   className="btn btn-sm"
                   onClick={handleLoadSampleSemester}
                 >
-                  <Sparkles size={13} /> Load Sample Semester
+                  <Sparkles size={13} /> {t.banners.loadSample}
                 </button>
                 {!isMobile && (
                   <button
@@ -1994,7 +2154,7 @@ export function App() {
                     className="btn btn-sm"
                     onClick={() => setSubjectModal({ open: true, editing: null })}
                   >
-                    <Plus size={13} /> Add First Subject
+                    <Plus size={13} /> {t.banners.addFirstSubject}
                   </button>
                 )}
               </div>
@@ -2009,8 +2169,9 @@ export function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Sparkles size={15} />
                   <span>
-                    Viewing <strong>Sample Semester</strong> data — feel free to edit
-                    scores, test What-If targets, or clear sample data anytime.
+                    {t.banners.demoViewingPrefix}
+                    <strong>{t.banners.demoViewingStrong}</strong>
+                    {t.banners.demoViewingSuffix}
                   </span>
                 </div>
                 <button
@@ -2019,7 +2180,7 @@ export function App() {
                   className="btn btn-sm btn-danger"
                   onClick={handleClearSampleData}
                 >
-                  <Trash2 size={13} /> Clear Sample Data
+                  <Trash2 size={13} /> {t.banners.clearSampleData}
                 </button>
               </div>
             )
@@ -2027,49 +2188,77 @@ export function App() {
 
           <div className="page-header">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 className="page-title">
-                {activeTab === 'overview' ? state.semesterTitle : activeNavMeta.label}
-              </h1>
+              <div className="page-title-row">
+                <h1 className="page-title">
+                  {activeTab === 'overview' ? state.semesterTitle : activeNavMeta.label}
+                </h1>
+                {activeTab === 'overview' && (
+                  <button
+                    type="button"
+                    id="btn-title-rename-semester"
+                    className="title-rename-btn"
+                    data-pdf-hide="true"
+                    aria-label={t.header.renameTermAria}
+                    title={t.header.renameTermAria}
+                    onClick={openRenameActiveSemester}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                )}
+              </div>
               {!isMobile && (
                 <p className="page-description">
                   {activeTab === 'overview'
-                    ? 'Manage your subjects, weekly class timetable, course weights, assignment due dates, exam schedule, and internship pipeline across all your devices.'
-                    : `Focused workspace view for ${activeNavMeta.label.toLowerCase()} in ${state.semesterTitle}.`}
+                    ? t.nav.pageDescOverview
+                    : t.nav.pageDescFocused(activeNavMeta.label, state.semesterTitle)}
                 </p>
               )}
             </div>
 
-            {/* Multi-Semester Switcher on Desktop Page Header */}
+            {/* Multi-Semester Switcher, Rename & Language Switcher on Desktop Page Header */}
             {!isMobile && (
-              <div
-                data-pdf-hide="true"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="page-header-actions" data-pdf-hide="true">
                 <select
                   id="header-semester-select"
-                  aria-label="Switch active semester"
+                  aria-label={t.header.switchTermAria}
                   className="select-control"
                   value={state.activeSemesterId}
                   onChange={(e) => handleSwitchSemester(e.target.value)}
                 >
                   {state.semesters.map((sem) => (
                     <option key={sem.id} value={sem.id}>
-                      Term: {sem.title}
+                      {t.header.termPrefix(sem.title)}
                     </option>
                   ))}
                 </select>
                 <button
                   type="button"
+                  id="btn-header-rename-semester"
+                  className="btn btn-sm"
+                  aria-label={t.header.renameTermAria}
+                  onClick={openRenameActiveSemester}
+                >
+                  <Pencil size={12} /> {t.header.renameTerm}
+                </button>
+                <button
+                  type="button"
                   id="btn-header-new-semester"
                   className="btn btn-sm"
-                  onClick={() => setNewSemPromptOpen(true)}
+                  onClick={() => {
+                    setRenameSemOpen(false);
+                    setNewSemPromptOpen(true);
+                  }}
                 >
-                  <Plus size={12} /> New Term
+                  <Plus size={12} /> {t.header.newTerm}
+                </button>
+                <button
+                  type="button"
+                  id="btn-header-toggle-language"
+                  className="btn btn-sm"
+                  aria-label={t.header.toggleLangAria}
+                  onClick={toggleLang}
+                >
+                  <Globe size={13} /> {t.languageSwitchLabel}
                 </button>
               </div>
             )}
@@ -2085,7 +2274,7 @@ export function App() {
                 onClick={() => setActiveTab('assignments')}
               >
                 <ClipboardList size={14} />
-                <span>Assignments ({state.assignments.length})</span>
+                <span>{t.mobileNav.assignmentsTab(state.assignments.length)}</span>
               </button>
               <button
                 type="button"
@@ -2094,7 +2283,7 @@ export function App() {
                 onClick={() => setActiveTab('exams')}
               >
                 <GraduationCap size={14} />
-                <span>Tests & Exams ({state.exams.length})</span>
+                <span>{t.mobileNav.examsTab(state.exams.length)}</span>
               </button>
             </div>
           )}
@@ -2108,7 +2297,7 @@ export function App() {
                 onClick={() => setActiveTab('timetable')}
               >
                 <CalendarClock size={14} />
-                <span>Class Timetable</span>
+                <span>{t.mobileNav.timetableTab}</span>
               </button>
               <button
                 type="button"
@@ -2117,7 +2306,7 @@ export function App() {
                 onClick={() => setActiveTab('calendar')}
               >
                 <CalendarDays size={14} />
-                <span>Due Calendar</span>
+                <span>{t.mobileNav.calendarTab}</span>
               </button>
             </div>
           )}
@@ -2156,20 +2345,20 @@ export function App() {
                 <div className="metrics-strip">
                   <div className="metric-tile">
                     <div className="metric-label">
-                      <span>Open Assignments</span>
+                      <span>{t.kpi.openAssignments}</span>
                       <ClipboardList size={14} />
                     </div>
                     <div className="metric-value">
                       {overviewStats.openAssignmentsCount}
                     </div>
                     <div className="metric-sub">
-                      {overviewStats.dueWithin7Days} due within the next 7 days
+                      {t.kpi.dueWithin7Days(overviewStats.dueWithin7Days)}
                     </div>
                   </div>
 
                   <div className="metric-tile" id="kpi-weighted-avg">
                     <div className="metric-label">
-                      <span>Credit-Weighted Avg</span>
+                      <span>{t.kpi.creditWeightedAvg}</span>
                       <BookOpen size={14} />
                     </div>
                     <div className="metric-value">
@@ -2178,15 +2367,17 @@ export function App() {
                         : '—'}
                     </div>
                     <div className="metric-sub">
-                      {overviewStats.exact100Count}/{state.subjects.length} subjects
-                      at 100% weight ·{' '}
-                      {pluralize(overviewStats.termMetrics.totalCredits, 'credit')}
+                      {t.kpi.subjectsAt100(
+                        overviewStats.exact100Count,
+                        state.subjects.length,
+                        formatCreditsCount(overviewStats.termMetrics.totalCredits, lang),
+                      )}
                     </div>
                   </div>
 
                   <div className="metric-tile" id="kpi-term-cgpa">
                     <div className="metric-label">
-                      <span>Term GPA & cGPA ({state.gpaScale})</span>
+                      <span>{t.kpi.termGpaCgpa(state.gpaScale)}</span>
                       <Award size={14} />
                     </div>
                     <div className="metric-value">
@@ -2195,19 +2386,19 @@ export function App() {
                         : '—'}
                     </div>
                     <div className="metric-sub">
-                      cGPA:{' '}
+                      {t.kpi.cgpaPrefix}{' '}
                       <strong>
                         {overviewStats.cumulativeMetrics.cumulativeGpa !== null
                           ? overviewStats.cumulativeMetrics.cumulativeGpa.toFixed(2)
                           : '—'}
                       </strong>{' '}
-                      across {pluralize(state.semesters.length, 'term')}
+                      {t.kpi.acrossTerms(formatTermsCount(state.semesters.length, lang))}
                     </div>
                   </div>
 
                   <div className="metric-tile">
                     <div className="metric-label">
-                      <span>Upcoming Tests & Exams</span>
+                      <span>{t.kpi.upcomingExams}</span>
                       <GraduationCap size={14} />
                     </div>
                     <div className="metric-value">
@@ -2215,20 +2406,22 @@ export function App() {
                     </div>
                     <div className="metric-sub">
                       {overviewStats.nextExam
-                        ? `Next: ${overviewStats.nextExam.title}`
-                        : 'No upcoming exams'}
+                        ? t.kpi.nextExam(overviewStats.nextExam.title)
+                        : t.kpi.noUpcomingExams}
                     </div>
                   </div>
 
                   <div className="metric-tile">
                     <div className="metric-label">
-                      <span>Internship Pipeline</span>
+                      <span>{t.kpi.internshipPipeline}</span>
                       <Briefcase size={14} />
                     </div>
                     <div className="metric-value">{state.internships.length}</div>
                     <div className="metric-sub">
-                      {overviewStats.activeInternships} active ·{' '}
-                      {overviewStats.interviewOrOffer} in interview/offer
+                      {t.kpi.internshipSub(
+                        overviewStats.activeInternships,
+                        overviewStats.interviewOrOffer,
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2502,18 +2695,20 @@ export function App() {
           onToggleGpaScale={handleToggleGpaScale}
           onUpdateWorkspaceMeta={(studentName, activeTitle, gpaScale) =>
             void commitWorkspaceChange((prev) => {
-              const updatedSemesters = prev.semesters.map((s) =>
-                s.id === prev.activeSemesterId ? { ...s, title: activeTitle } : s,
+              const renamed = renameSemesterInState(
+                prev,
+                prev.activeSemesterId,
+                activeTitle,
               );
               return syncActiveSemesterMirrors({
-                ...prev,
+                ...renamed,
                 studentName,
                 gpaScale,
-                semesters: updatedSemesters,
               });
             })
           }
           onAddSemester={handleAddSemester}
+          onRenameSemester={handleRenameSemester}
           onSwitchSemester={handleSwitchSemester}
           onDeleteSemester={handleDeleteSemester}
           onLoadSampleSemester={handleLoadSampleSemester}

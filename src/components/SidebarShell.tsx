@@ -6,10 +6,12 @@ import {
   CheckCircle2,
   Download,
   FileDown,
+  Globe,
   LogIn,
   LogOut,
   Menu,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
   Settings,
@@ -17,6 +19,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { NavTab, SemesterTerm } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export type SyncStatus = 'loading' | 'signed_out' | 'synced' | 'saving' | 'error';
 
@@ -50,6 +53,7 @@ export interface SidebarShellProps {
   onSetCollapsed: (collapsed: boolean) => void;
   onSelectTab: (tab: NavTab) => void;
   onSwitchSemester: (semesterId: string) => void;
+  onPromptRenameSemester: () => void;
   onPromptNewSemester: () => void;
   onAddSubject: () => void;
   onAddAssignment: () => void;
@@ -93,6 +97,7 @@ export function SidebarShell({
   onSetCollapsed,
   onSelectTab,
   onSwitchSemester,
+  onPromptRenameSemester,
   onPromptNewSemester,
   onAddSubject,
   onAddAssignment,
@@ -105,6 +110,7 @@ export function SidebarShell({
   onOpenSettings,
   onToggleTheme,
 }: SidebarShellProps) {
+  const { t, toggleLang } = useLanguage();
   const [dragOpenPx, setDragOpenPx] = useState<number | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
@@ -226,7 +232,7 @@ export function SidebarShell({
         <aside
           id="workspace-sidebar"
           className={`sidebar ${collapsed ? 'collapsed' : ''} ${isDragging ? 'dragging' : ''}`}
-          aria-label="Workspace navigation"
+          aria-label={t.sidebar.navAria}
           aria-hidden={collapsed && !isDragging}
           inert={collapsed && !isDragging ? true : undefined}
           style={
@@ -244,7 +250,7 @@ export function SidebarShell({
               <div className="semester-switcher-inline">
                 <select
                   id="sidebar-semester-select"
-                  aria-label="Active semester"
+                  aria-label={t.sidebar.activeSemesterAria}
                   className="semester-select-compact"
                   value={activeSemesterId}
                   onChange={(e) => onSwitchSemester(e.target.value)}
@@ -257,11 +263,31 @@ export function SidebarShell({
                 </select>
                 <button
                   type="button"
+                  id="btn-sidebar-rename-semester"
+                  className="semester-add-mini"
+                  title={t.sidebar.renameSemesterTitle}
+                  aria-label={t.sidebar.renameSemesterTitle}
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                      onSetCollapsed(true);
+                    }
+                    onPromptRenameSemester();
+                  }}
+                >
+                  <Pencil size={10} />
+                </button>
+                <button
+                  type="button"
                   id="btn-sidebar-new-semester"
                   className="semester-add-mini"
-                  title="Add new semester"
-                  aria-label="Add new semester"
-                  onClick={onPromptNewSemester}
+                  title={t.sidebar.addSemesterTitle}
+                  aria-label={t.sidebar.addSemesterTitle}
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                      onSetCollapsed(true);
+                    }
+                    onPromptNewSemester();
+                  }}
                 >
                   <Plus size={11} />
                 </button>
@@ -269,7 +295,7 @@ export function SidebarShell({
             </div>
           </div>
 
-          <div className="sidebar-section-label">Workspace Views</div>
+          <div className="sidebar-section-label">{t.sidebar.workspaceViews}</div>
           <nav className="nav-list">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -299,7 +325,7 @@ export function SidebarShell({
           </nav>
 
           <div className="sidebar-section-label" style={{ marginTop: 10 }}>
-            Quick Actions
+            {t.sidebar.quickActions}
           </div>
           <div className="nav-list">
             <button
@@ -315,7 +341,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Plus size={14} />
-                <span>Add Subject</span>
+                <span>{t.sidebar.addSubject}</span>
               </span>
             </button>
             <button
@@ -331,7 +357,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Plus size={14} />
-                <span>Add Assignment</span>
+                <span>{t.sidebar.addAssignment}</span>
               </span>
             </button>
             <button
@@ -347,7 +373,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Plus size={14} />
-                <span>Add Test / Exam</span>
+                <span>{t.sidebar.addExam}</span>
               </span>
             </button>
             <button
@@ -363,7 +389,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Plus size={14} />
-                <span>Add Activity</span>
+                <span>{t.sidebar.addActivity}</span>
               </span>
             </button>
             <button
@@ -379,7 +405,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <SlidersHorizontal size={14} />
-                <span>Edit Score Weights</span>
+                <span>{t.sidebar.editWeights}</span>
               </span>
             </button>
           </div>
@@ -404,10 +430,10 @@ export function SidebarShell({
                     </span>
                     <div className="account-user-meta">
                       <div className="account-user-name">
-                        {account.displayName || 'Google Account'}
+                        {account.displayName || t.sidebar.googleAccountFallback}
                       </div>
                       <div className="account-user-sub">
-                        {account.email || 'Signed in'}
+                        {account.email || t.sidebar.signedInFallback}
                       </div>
                     </div>
                   </div>
@@ -435,10 +461,10 @@ export function SidebarShell({
                       )}
                       <span>
                         {syncStatus === 'saving'
-                          ? 'Saving...'
+                          ? t.sidebar.syncSaving
                           : syncStatus === 'error'
-                            ? 'Sync Error'
-                            : 'Synced'}
+                            ? t.sidebar.syncError
+                            : t.sidebar.syncSynced}
                       </span>
                     </span>
                     <button
@@ -448,7 +474,7 @@ export function SidebarShell({
                       style={{ padding: '3px 7px', fontSize: 11.5 }}
                       onClick={onSignOutGoogle}
                     >
-                      <LogOut size={12} /> Sign Out
+                      <LogOut size={12} /> {t.sidebar.signOut}
                     </button>
                   </div>
                 </>
@@ -461,7 +487,7 @@ export function SidebarShell({
                       lineHeight: 1.35,
                     }}
                   >
-                    Sign in to sync your courses & deadlines across devices.
+                    {t.sidebar.syncPrompt}
                   </div>
                   <button
                     type="button"
@@ -470,7 +496,7 @@ export function SidebarShell({
                     style={{ width: '100%', justifyContent: 'center' }}
                     onClick={onSignInGoogle}
                   >
-                    <LogIn size={13} /> Sign in with Google
+                    <LogIn size={13} /> {t.sidebar.signInGoogle}
                   </button>
                 </>
               )}
@@ -489,7 +515,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <CalendarPlus size={14} />
-                <span>Export .ics Calendar</span>
+                <span>{t.sidebar.exportIcs}</span>
               </span>
             </button>
             <button
@@ -507,7 +533,7 @@ export function SidebarShell({
               <span className="nav-item-left">
                 <FileDown size={14} />
                 <span>
-                  {isExportingPdf ? 'Exporting PDF...' : 'Export Page as PDF'}
+                  {isExportingPdf ? t.sidebar.exportingPdf : t.sidebar.exportPdf}
                 </span>
               </span>
             </button>
@@ -524,7 +550,7 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Download size={14} />
-                <span>Export JSON Backup</span>
+                <span>{t.sidebar.exportJson}</span>
               </span>
             </button>
             <button
@@ -540,7 +566,19 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 <Settings size={14} />
-                <span>Settings</span>
+                <span>{t.sidebar.settings}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              id="btn-toggle-language"
+              onClick={toggleLang}
+              aria-label={t.header.toggleLangAria}
+            >
+              <span className="nav-item-left">
+                <Globe size={14} />
+                <span>{t.languageSwitchLabel}</span>
               </span>
             </button>
             <button
@@ -551,7 +589,9 @@ export function SidebarShell({
             >
               <span className="nav-item-left">
                 {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-                <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+                <span>
+                  {theme === 'light' ? t.sidebar.darkMode : t.sidebar.lightMode}
+                </span>
               </span>
             </button>
           </div>
@@ -563,14 +603,10 @@ export function SidebarShell({
         id="btn-toggle-sidebar"
         data-pdf-hide="true"
         className={`sidebar-pill-toggle ${collapsed ? 'collapsed' : ''} ${isDragging ? 'dragging' : ''}`}
-        aria-label={collapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+        aria-label={collapsed ? t.sidebar.expandAria : t.sidebar.minimizeAria}
         aria-expanded={!collapsed}
         aria-controls="workspace-sidebar"
-        title={
-          collapsed
-            ? 'Expand sidebar (click or drag right)'
-            : 'Minimize sidebar (click or drag left)'
-        }
+        title={collapsed ? t.sidebar.expandTitle : t.sidebar.minimizeTitle}
         style={
           isDragging
             ? {

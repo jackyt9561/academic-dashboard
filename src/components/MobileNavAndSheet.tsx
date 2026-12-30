@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Clock,
   FileDown,
+  Globe,
   GraduationCap,
   LayoutDashboard,
   MapPin,
@@ -33,8 +34,15 @@ import {
   computeTimeRemaining,
   formatShortDate,
   percentToLetterAndGpa,
-  pluralize,
 } from '../utils/academicMath';
+import { useLanguage } from '../i18n/LanguageContext';
+import {
+  formatCoursesCount,
+  formatCreditsCount,
+  formatDayOfWeek,
+  formatExamType,
+  formatTermsCount,
+} from '../i18n/translations';
 
 /* 1. Mobile Bottom Tab Bar (5 spacious thumb-friendly buckets) */
 export const MobileBottomNav: React.FC<{
@@ -43,6 +51,7 @@ export const MobileBottomNav: React.FC<{
   upcomingExamsCount: number;
   onSelectTab: (tab: NavTab) => void;
 }> = ({ activeTab, openTasksCount, upcomingExamsCount, onSelectTab }) => {
+  const { t } = useLanguage();
   const workBadge = openTasksCount + upcomingExamsCount;
   const isWorkActive = activeTab === 'assignments' || activeTab === 'exams';
   const isScheduleActive = activeTab === 'timetable' || activeTab === 'calendar';
@@ -51,7 +60,7 @@ export const MobileBottomNav: React.FC<{
     <nav
       className="mobile-bottom-nav"
       id="mobile-bottom-nav"
-      aria-label="Mobile navigation"
+      aria-label={t.mobileNav.ariaLabel}
       data-pdf-hide="true"
     >
       <button
@@ -61,7 +70,7 @@ export const MobileBottomNav: React.FC<{
         onClick={() => onSelectTab('overview')}
       >
         <LayoutDashboard size={19} />
-        <span>Home</span>
+        <span>{t.mobileNav.home}</span>
       </button>
 
       <button
@@ -71,7 +80,7 @@ export const MobileBottomNav: React.FC<{
         onClick={() => onSelectTab('subjects')}
       >
         <BookOpen size={19} />
-        <span>Courses</span>
+        <span>{t.mobileNav.courses}</span>
       </button>
 
       <button
@@ -90,7 +99,7 @@ export const MobileBottomNav: React.FC<{
             </span>
           )}
         </span>
-        <span>Work</span>
+        <span>{t.mobileNav.work}</span>
       </button>
 
       <button
@@ -102,7 +111,7 @@ export const MobileBottomNav: React.FC<{
         }
       >
         <CalendarClock size={19} />
-        <span>Schedule</span>
+        <span>{t.mobileNav.schedule}</span>
       </button>
 
       <button
@@ -112,7 +121,7 @@ export const MobileBottomNav: React.FC<{
         onClick={() => onSelectTab('internships')}
       >
         <Briefcase size={19} />
-        <span>Career</span>
+        <span>{t.mobileNav.career}</span>
       </button>
     </nav>
   );
@@ -146,6 +155,7 @@ export const MobileQuickActionsSheet: React.FC<{
   onExportPdf,
   onOpenSettings,
 }) => {
+  const { t, toggleLang } = useLanguage();
   if (!open) return null;
 
   const runAndClose = (fn: () => void) => {
@@ -169,11 +179,11 @@ export const MobileQuickActionsSheet: React.FC<{
       >
         <div className="mobile-sheet-handle" aria-hidden="true" />
         <div className="mobile-sheet-header">
-          <strong id="mobile-sheet-title">Quick Add & Tools</strong>
+          <strong id="mobile-sheet-title">{t.mobileSheet.title}</strong>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            aria-label="Close quick actions"
+            aria-label={t.mobileSheet.closeAria}
             onClick={onClose}
           >
             <X size={16} />
@@ -191,8 +201,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <BookOpen size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Add Subject</div>
-              <div className="mobile-sheet-tile-sub">Course & class time</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.addSubjectTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.addSubjectSub}
+              </div>
             </div>
           </button>
 
@@ -206,8 +220,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <ClipboardList size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Add Assignment</div>
-              <div className="mobile-sheet-tile-sub">Homework or project</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.addAssignmentTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.addAssignmentSub}
+              </div>
             </div>
           </button>
 
@@ -221,8 +239,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <GraduationCap size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Add Test / Exam</div>
-              <div className="mobile-sheet-tile-sub">Quiz, midterm, final</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.addExamTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.addExamSub}
+              </div>
             </div>
           </button>
 
@@ -236,8 +258,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <CalendarDays size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Add Activity</div>
-              <div className="mobile-sheet-tile-sub">Event or reminder</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.addActivityTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.addActivitySub}
+              </div>
             </div>
           </button>
 
@@ -251,8 +277,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <Briefcase size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Add Application</div>
-              <div className="mobile-sheet-tile-sub">Internship or job</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.addInternshipTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.addInternshipSub}
+              </div>
             </div>
           </button>
 
@@ -266,8 +296,12 @@ export const MobileQuickActionsSheet: React.FC<{
               <SlidersHorizontal size={16} />
             </span>
             <div>
-              <div className="mobile-sheet-tile-title">Score Weights</div>
-              <div className="mobile-sheet-tile-sub">Grades & What-If</div>
+              <div className="mobile-sheet-tile-title">
+                {t.mobileSheet.weightsTitle}
+              </div>
+              <div className="mobile-sheet-tile-sub">
+                {t.mobileSheet.weightsSub}
+              </div>
             </div>
           </button>
         </div>
@@ -275,12 +309,21 @@ export const MobileQuickActionsSheet: React.FC<{
         <div className="mobile-sheet-list">
           <button
             type="button"
+            id="msheet-toggle-language"
+            className="mobile-sheet-row"
+            onClick={() => runAndClose(toggleLang)}
+          >
+            <Globe size={16} />
+            <span>{t.mobileSheet.switchLanguage}</span>
+          </button>
+          <button
+            type="button"
             id="msheet-export-ics"
             className="mobile-sheet-row"
             onClick={() => runAndClose(onExportIcs)}
           >
             <CalendarPlus size={16} />
-            <span>Export .ics Calendar</span>
+            <span>{t.mobileSheet.exportIcs}</span>
           </button>
           <button
             type="button"
@@ -290,7 +333,11 @@ export const MobileQuickActionsSheet: React.FC<{
             onClick={() => runAndClose(onExportPdf)}
           >
             <FileDown size={16} />
-            <span>{isExportingPdf ? 'Exporting PDF...' : 'Export Page as PDF'}</span>
+            <span>
+              {isExportingPdf
+                ? t.mobileSheet.exportingPdf
+                : t.mobileSheet.exportPdf}
+            </span>
           </button>
           <button
             type="button"
@@ -299,7 +346,7 @@ export const MobileQuickActionsSheet: React.FC<{
             onClick={() => runAndClose(onOpenSettings)}
           >
             <Settings size={16} />
-            <span>Settings (GPA Scale, Semesters & Backup)</span>
+            <span>{t.mobileSheet.settings}</span>
           </button>
         </div>
       </div>
@@ -351,6 +398,8 @@ export const MobileOverviewDigest: React.FC<{
   onOpenWeights,
   onAddSubject,
 }) => {
+  const { lang, t } = useLanguage();
+
   // Upcoming open tasks + upcoming exams combined (top 4)
   const upcomingItems = [
     ...assignments
@@ -361,7 +410,7 @@ export const MobileOverviewDigest: React.FC<{
         date: a.pushDate,
         time: a.dueTime,
         subject: subjects.find((s) => s.id === a.subjectId),
-        kind: 'Assignment' as const,
+        kindLabel: t.mobileDigest.assignmentKind,
         tab: 'assignments' as NavTab,
       })),
     ...exams
@@ -372,7 +421,7 @@ export const MobileOverviewDigest: React.FC<{
         date: e.date,
         time: e.startTime,
         subject: subjects.find((s) => s.id === e.subjectId),
-        kind: e.examType,
+        kindLabel: formatExamType(e.examType, lang),
         tab: 'exams' as NavTab,
       })),
   ]
@@ -401,7 +450,7 @@ export const MobileOverviewDigest: React.FC<{
           onClick={() => onSelectTab('subjects')}
         >
           <div className="mobile-kpi-top">
-            <span>Weighted Avg</span>
+            <span>{t.mobileDigest.weightedAvg}</span>
             <BookOpen size={13} />
           </div>
           <div className="mobile-kpi-val">
@@ -410,7 +459,8 @@ export const MobileOverviewDigest: React.FC<{
               : '—'}
           </div>
           <div className="mobile-kpi-sub">
-            {pluralize(subjects.length, 'course')} · {pluralize(totalCredits, 'credit')}
+            {formatCoursesCount(subjects.length, lang)} ·{' '}
+            {formatCreditsCount(totalCredits, lang)}
           </div>
         </button>
 
@@ -420,7 +470,7 @@ export const MobileOverviewDigest: React.FC<{
           onClick={() => onSelectTab('subjects')}
         >
           <div className="mobile-kpi-top">
-            <span>GPA ({gpaScale})</span>
+            <span>{t.mobileDigest.gpaLabel(gpaScale)}</span>
             <Award size={13} />
           </div>
           <div className="mobile-kpi-val">
@@ -428,7 +478,7 @@ export const MobileOverviewDigest: React.FC<{
           </div>
           <div className="mobile-kpi-sub">
             cGPA {cumulativeGpa !== null ? cumulativeGpa.toFixed(2) : '—'} ·{' '}
-            {pluralize(semestersCount, 'term')}
+            {formatTermsCount(semestersCount, lang)}
           </div>
         </button>
 
@@ -438,11 +488,13 @@ export const MobileOverviewDigest: React.FC<{
           onClick={() => onSelectTab('assignments')}
         >
           <div className="mobile-kpi-top">
-            <span>Open Tasks</span>
+            <span>{t.kpi.openAssignments}</span>
             <ClipboardList size={13} />
           </div>
           <div className="mobile-kpi-val">{openAssignmentsCount}</div>
-          <div className="mobile-kpi-sub">{dueWithin7Days} due in 7d</div>
+          <div className="mobile-kpi-sub">
+            {t.mobileDigest.dueIn7d(dueWithin7Days)}
+          </div>
         </button>
 
         <button
@@ -451,37 +503,45 @@ export const MobileOverviewDigest: React.FC<{
           onClick={() => onSelectTab('exams')}
         >
           <div className="mobile-kpi-top">
-            <span>Upcoming Exams</span>
+            <span>{t.kpi.upcomingExams}</span>
             <GraduationCap size={13} />
           </div>
           <div className="mobile-kpi-val">{upcomingExamsCount}</div>
-          <div className="mobile-kpi-sub">{exams.length} total recorded</div>
+          <div className="mobile-kpi-sub">
+            {t.mobileDigest.totalRecorded(exams.length)}
+          </div>
         </button>
       </div>
 
       {/* Upcoming Deadlines & Exams Focus Card */}
       <div className="mobile-digest-card">
         <div className="mobile-digest-header">
-          <strong>Upcoming Work & Exams</strong>
+          <strong>{t.mobileDigest.upcomingWorkExams}</strong>
           <button
             type="button"
             className="mobile-link-btn"
             onClick={() => onSelectTab('assignments')}
           >
-            View all <ChevronRight size={14} />
+            {t.mobileDigest.viewAll} <ChevronRight size={14} />
           </button>
         </div>
 
         {upcomingItems.length === 0 ? (
           <div className="mobile-digest-empty">
             {assignments.length + exams.length > 0
-              ? `All ${assignments.length} assignments & ${exams.length} exams are completed!`
-              : 'No pending assignments or upcoming exams yet.'}
+              ? t.mobileDigest.allCompleted(assignments.length, exams.length)
+              : t.mobileDigest.noPending}
           </div>
         ) : (
           <div className="mobile-digest-list">
             {upcomingItems.map((item) => {
-              const countdown = computeTimeRemaining(item.date, item.time, false, now);
+              const countdown = computeTimeRemaining(
+                item.date,
+                item.time,
+                false,
+                now,
+                lang,
+              );
               return (
                 <button
                   key={item.id}
@@ -500,7 +560,7 @@ export const MobileOverviewDigest: React.FC<{
                         </span>
                       )}
                       <span>
-                        {item.kind} · {formatShortDate(item.date)}
+                        {item.kindLabel} · {formatShortDate(item.date, lang)}
                       </span>
                     </div>
                   </div>
@@ -525,26 +585,27 @@ export const MobileOverviewDigest: React.FC<{
       {/* Courses Snapshot Card */}
       <div className="mobile-digest-card">
         <div className="mobile-digest-header">
-          <strong>Courses & Current Grades</strong>
+          <strong>{t.mobileDigest.coursesGrades}</strong>
           <button
             type="button"
             className="mobile-link-btn"
             onClick={() => onSelectTab('subjects')}
           >
-            {subjects.length > 0 ? 'Details' : 'Add'} <ChevronRight size={14} />
+            {subjects.length > 0 ? t.mobileDigest.details : t.mobileDigest.add}{' '}
+            <ChevronRight size={14} />
           </button>
         </div>
 
         {subjects.length === 0 ? (
           <div className="mobile-digest-empty">
-            <span>No courses in this term yet.</span>
+            <span>{t.mobileDigest.noCoursesYet}</span>
             <button
               type="button"
               className="btn btn-sm btn-primary"
               style={{ marginTop: 8 }}
               onClick={onAddSubject}
             >
-              <Plus size={13} /> Add Subject
+              <Plus size={13} /> {t.subjects.addSubject}
             </button>
           </div>
         ) : (
@@ -574,7 +635,7 @@ export const MobileOverviewDigest: React.FC<{
                         {sub.code}
                       </span>
                       <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        {sub.credits} cr
+                        {sub.credits} {t.common.creditsShort}
                       </span>
                     </div>
                     <div className="mobile-digest-row-title">{sub.name}</div>
@@ -588,7 +649,7 @@ export const MobileOverviewDigest: React.FC<{
                   >
                     {summary.currentAveragePercent !== null && letter
                       ? `${summary.currentAveragePercent.toFixed(1)}% (${letter.letter})`
-                      : 'Weights'}
+                      : t.mobileDigest.weightsBtn}
                   </button>
                 </div>
               );
@@ -600,19 +661,19 @@ export const MobileOverviewDigest: React.FC<{
       {/* Weekly Timetable Snapshot Card */}
       <div className="mobile-digest-card">
         <div className="mobile-digest-header">
-          <strong>Weekly Class Schedule</strong>
+          <strong>{t.mobileDigest.weeklySchedule}</strong>
           <button
             type="button"
             className="mobile-link-btn"
             onClick={() => onSelectTab('timetable')}
           >
-            Timetable <ChevronRight size={14} />
+            {t.mobileDigest.timetableLink} <ChevronRight size={14} />
           </button>
         </div>
 
         {sortedSlots.length === 0 ? (
           <div className="mobile-digest-empty">
-            No weekly class sessions added yet.
+            {t.mobileDigest.noSessionsYet}
           </div>
         ) : (
           <div className="mobile-digest-list">
@@ -641,7 +702,7 @@ export const MobileOverviewDigest: React.FC<{
                       <span
                         className={`badge badge-mono tag-${matched?.colorTag || 'sage'}`}
                       >
-                        {slot.day}
+                        {formatDayOfWeek(slot.day, lang)}
                       </span>
                       <strong style={{ fontSize: 13 }}>{slot.courseCode}</strong>
                       <span
@@ -667,7 +728,8 @@ export const MobileOverviewDigest: React.FC<{
                       gap: 3,
                     }}
                   >
-                    <MapPin size={11} /> {(slot.room || 'TBA').split(',')[0]}
+                    <MapPin size={11} />{' '}
+                    {(slot.room || t.common.tba).split(',')[0]}
                   </span>
                 </button>
               );
@@ -679,7 +741,7 @@ export const MobileOverviewDigest: React.FC<{
                 style={{ alignSelf: 'flex-start', paddingTop: 4 }}
                 onClick={() => onSelectTab('timetable')}
               >
-                +{sortedSlots.length - 5} more class sessions
+                {t.mobileDigest.moreSessions(sortedSlots.length - 5)}
               </button>
             )}
           </div>
@@ -695,7 +757,7 @@ export const MobileOverviewDigest: React.FC<{
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Briefcase size={15} />
-            <strong>Internship & Job Tracker</strong>
+            <strong>{t.mobileDigest.careerTitle}</strong>
           </div>
           <div
             style={{
@@ -704,8 +766,11 @@ export const MobileOverviewDigest: React.FC<{
               marginTop: 3,
             }}
           >
-            {internships.length} tracked · {activeInternships} active ·{' '}
-            {interviewOrOffer} interview/offer
+            {t.mobileDigest.careerSub(
+              internships.length,
+              activeInternships,
+              interviewOrOffer,
+            )}
           </div>
         </div>
         <ChevronRight size={16} />
