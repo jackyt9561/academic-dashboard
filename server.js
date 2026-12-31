@@ -19,6 +19,7 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -52,8 +53,13 @@ const server = http.createServer((req, res) => {
   if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
     const ext = path.extname(candidatePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const isHashedBundleAsset = safeRelPath.startsWith('assets/');
     const cacheControl =
-      ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable';
+      ext === '.html'
+        ? 'no-cache'
+        : isHashedBundleAsset
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600, must-revalidate';
     res.writeHead(200, {
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
