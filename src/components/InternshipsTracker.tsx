@@ -288,7 +288,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                   <span className={`badge status-${stage}`} title={stageLabel}>
                     {stageLabel}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div className="kanban-col-header-actions">
                     <span
                       className="badge-mono"
                       style={{ fontSize: 11, color: 'var(--text-muted)' }}
@@ -297,8 +297,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                     </span>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
-                      style={{ padding: '2px 5px' }}
+                      className="btn btn-ghost btn-sm kanban-card-icon-btn"
                       aria-label={t.internships.addInStageAria(stageLabel)}
                       onClick={() => onAddInternship(stage)}
                     >
@@ -309,15 +308,8 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
 
                 {items.map((item) => (
                   <article key={item.id} className="kanban-card">
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 6,
-                      }}
-                    >
-                      <div>
+                    <div className="kanban-card-header">
+                      <div className="kanban-card-heading">
                         <div className="kanban-card-company">{item.company}</div>
                         <div className="kanban-card-role">{item.role}</div>
                       </div>
@@ -326,8 +318,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                           href={item.link}
                           target="_blank"
                           rel="noreferrer"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: '2px 5px' }}
+                          className="btn btn-ghost btn-sm kanban-card-icon-btn"
                           title={t.internships.openPostingTitle}
                         >
                           <ExternalLink size={12} />
@@ -354,18 +345,11 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                       </div>
                     )}
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        paddingTop: 4,
-                        borderTop: '1px solid var(--border-subtle)',
-                      }}
-                    >
+                    <div className="kanban-card-footer">
                       <select
                         aria-label={t.internships.moveStageAria(item.company)}
-                        className="inline-select"
+                        title={formatInternshipStage(item.stage, lang)}
+                        className="inline-select kanban-stage-select"
                         value={item.stage}
                         onChange={(e) =>
                           onUpdateStage(item.id, e.target.value as InternshipStage)
@@ -378,11 +362,10 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                         ))}
                       </select>
 
-                      <div style={{ display: 'flex', gap: 2 }}>
+                      <div className="kanban-card-actions">
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: '2px 5px' }}
+                          className="btn btn-ghost btn-sm kanban-card-icon-btn"
                           aria-label={t.internships.editAria(item.company)}
                           onClick={() => onEditInternship(item)}
                         >
@@ -390,8 +373,7 @@ export const InternshipsTracker: React.FC<InternshipsTrackerProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ padding: '2px 5px' }}
+                          className="btn btn-ghost btn-sm kanban-card-icon-btn"
                           aria-label={t.internships.deleteAria(item.company)}
                           onClick={() => onDeleteInternship(item.id)}
                         >

@@ -1162,13 +1162,29 @@ textarea {
   flex-direction: column;
   gap: 8px;
   min-height: 280px;
+  min-width: 0;
 }
 
 .kanban-col-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   padding: 2px 4px 6px;
+  min-width: 0;
+}
+
+.kanban-col-header .badge {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kanban-col-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .kanban-card {
@@ -1180,16 +1196,66 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kanban-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kanban-card-heading {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .kanban-card-company {
   font-weight: 600;
   font-size: 13.5px;
+  overflow-wrap: anywhere;
 }
 
 .kanban-card-role {
   font-size: 12.5px;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.kanban-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.kanban-stage-select {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 4px;
+}
+
+.kanban-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.btn.kanban-card-icon-btn {
+  padding: 2px 5px;
+  flex-shrink: 0;
 }
 
 /* Modals */
