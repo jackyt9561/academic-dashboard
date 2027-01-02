@@ -360,11 +360,7 @@ export function App() {
         }
 
         const freshInitial = buildInitialAcademicState();
-        const firstName = currentUser.displayName?.trim().split(/\s+/)[0];
-        const personalizedState: AcademicState = firstName
-          ? { ...freshInitial, studentName: `${firstName}'s StudyDesk` }
-          : freshInitial;
-        setState(personalizedState);
+        setState(freshInitial);
         setSyncStatus('synced');
       },
       onSyncError: (errInfo) => {
@@ -1647,18 +1643,6 @@ export function App() {
     }));
   };
 
-  const handleQuickExportJSON = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `studydesk-backup-${toISODateOffset(0)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const handleExportIcs = () => {
     downloadSemesterIcs({
       semesterTitle: state.semesterTitle,
@@ -1764,7 +1748,6 @@ export function App() {
         activeTab={activeTab}
         collapsed={effectiveSidebarCollapsed}
         theme={theme}
-        isExportingPdf={isExportingPdf}
         account={account}
         syncStatus={syncStatus}
         onSignInGoogle={() => void handleSignInGoogle()}
@@ -1795,9 +1778,6 @@ export function App() {
         onAddExam={() => setExamModal({ open: true, editing: null })}
         onAddActivity={() => setActivityModal({ open: true, editing: null })}
         onOpenWeightsManager={() => setWeightsModal({ open: true })}
-        onExportIcs={handleExportIcs}
-        onExportPdf={handleExportPdf}
-        onQuickExportJson={handleQuickExportJSON}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleTheme={() => setTheme((prevTheme) => (prevTheme === 'light' ? 'dark' : 'light'))}
       />
@@ -2690,9 +2670,12 @@ export function App() {
           accountEmail={account?.email}
           isSignedIn={Boolean(account)}
           syncStatusLabel={syncStatusLabel}
+          isExportingPdf={isExportingPdf}
           onSignInGoogle={() => void handleSignInGoogle()}
           onSignOutGoogle={() => void handleSignOutGoogle()}
           onToggleGpaScale={handleToggleGpaScale}
+          onExportIcs={handleExportIcs}
+          onExportPdf={handleExportPdf}
           onUpdateWorkspaceMeta={(studentName, activeTitle, gpaScale) =>
             void commitWorkspaceChange((prev) => {
               const renamed = renameSemesterInState(

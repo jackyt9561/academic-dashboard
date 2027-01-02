@@ -212,7 +212,7 @@ export function sanitizeStateForWorkspaceWrite(
   const activeSem =
     safeSemesters.find((s) => s.id === state.activeSemesterId) || safeSemesters[0];
 
-  const studentName = clampString(state.studentName, 'My StudyDesk', 120);
+  const studentName = clampString(state.studentName, 'My Termfolio', 120);
   const gpaScale: GpaScale = state.gpaScale === '4.3' ? '4.3' : '4.0';
   const activeSemesterId = clampString(
     activeSem?.id || state.activeSemesterId,

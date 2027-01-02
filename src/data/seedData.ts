@@ -69,7 +69,7 @@ export function buildEmptySemesterTerm(
 export function buildInitialAcademicState(): AcademicState {
   const initialTerm = buildEmptySemesterTerm('sem-fall-2026', 'Fall 2026');
   return syncActiveSemesterMirrors({
-    studentName: 'My Study Desk',
+    studentName: 'My Termfolio',
     gpaScale: '4.0',
     activeSemesterId: initialTerm.id,
     semesters: [initialTerm],

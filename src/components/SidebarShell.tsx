@@ -2,11 +2,7 @@ import { useRef, useState } from 'react';
 import type React from 'react';
 import {
   BookOpen,
-  CalendarPlus,
   CheckCircle2,
-  Download,
-  FileDown,
-  Globe,
   LogIn,
   LogOut,
   Menu,
@@ -16,7 +12,6 @@ import {
   RefreshCw,
   Settings,
   SlidersHorizontal,
-  Sun,
 } from 'lucide-react';
 import type { NavTab, SemesterTerm } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -44,7 +39,6 @@ export interface SidebarShellProps {
   activeTab: NavTab;
   collapsed: boolean;
   theme: 'light' | 'dark';
-  isExportingPdf: boolean;
   account: AccountSummary | null;
   syncStatus: SyncStatus;
   onSignInGoogle: () => void;
@@ -60,9 +54,6 @@ export interface SidebarShellProps {
   onAddExam: () => void;
   onAddActivity: () => void;
   onOpenWeightsManager: () => void;
-  onExportIcs: () => void;
-  onExportPdf: () => void;
-  onQuickExportJson: () => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
 }
@@ -88,7 +79,6 @@ export function SidebarShell({
   activeTab,
   collapsed,
   theme,
-  isExportingPdf,
   account,
   syncStatus,
   onSignInGoogle,
@@ -104,13 +94,10 @@ export function SidebarShell({
   onAddExam,
   onAddActivity,
   onOpenWeightsManager,
-  onExportIcs,
-  onExportPdf,
-  onQuickExportJson,
   onOpenSettings,
   onToggleTheme,
 }: SidebarShellProps) {
-  const { t, toggleLang } = useLanguage();
+  const { t } = useLanguage();
   const [dragOpenPx, setDragOpenPx] = useState<number | null>(null);
   const dragSessionRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
@@ -505,57 +492,6 @@ export function SidebarShell({
             <button
               type="button"
               className="nav-item"
-              id="btn-sidebar-export-ics"
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
-                  onSetCollapsed(true);
-                }
-                onExportIcs();
-              }}
-            >
-              <span className="nav-item-left">
-                <CalendarPlus size={14} />
-                <span>{t.sidebar.exportIcs}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              id="btn-export-pdf"
-              disabled={isExportingPdf}
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
-                  onSetCollapsed(true);
-                }
-                onExportPdf();
-              }}
-            >
-              <span className="nav-item-left">
-                <FileDown size={14} />
-                <span>
-                  {isExportingPdf ? t.sidebar.exportingPdf : t.sidebar.exportPdf}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              id="btn-quick-export"
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth <= 900) {
-                  onSetCollapsed(true);
-                }
-                onQuickExportJson();
-              }}
-            >
-              <span className="nav-item-left">
-                <Download size={14} />
-                <span>{t.sidebar.exportJson}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
               id="btn-open-settings"
               onClick={() => {
                 if (typeof window !== 'undefined' && window.innerWidth <= 900) {
@@ -571,27 +507,22 @@ export function SidebarShell({
             </button>
             <button
               type="button"
-              className="nav-item"
-              id="btn-toggle-language"
-              onClick={toggleLang}
-              aria-label={t.header.toggleLangAria}
-            >
-              <span className="nav-item-left">
-                <Globe size={14} />
-                <span>{t.languageSwitchLabel}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
+              role="switch"
+              aria-checked={theme === 'dark'}
+              aria-label={t.sidebar.darkMode}
+              className="nav-item nav-item-switch"
               id="btn-toggle-theme"
               onClick={onToggleTheme}
             >
               <span className="nav-item-left">
-                {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-                <span>
-                  {theme === 'light' ? t.sidebar.darkMode : t.sidebar.lightMode}
-                </span>
+                <Moon size={14} />
+                <span>{t.sidebar.darkMode}</span>
+              </span>
+              <span
+                className={`ios-switch ${theme === 'dark' ? 'checked' : ''}`}
+                aria-hidden="true"
+              >
+                <span className="ios-switch-thumb" />
               </span>
             </button>
           </div>

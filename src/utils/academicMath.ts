@@ -725,10 +725,14 @@ export function normalizeAcademicState(raw: unknown, fallback: AcademicState): A
   if (!validateImportedState(raw)) return fallback;
   const obj = raw as Partial<AcademicState>;
   const gpaScale: GpaScale = obj.gpaScale === '4.3' ? '4.3' : '4.0';
+  const rawStudentName =
+    typeof obj.studentName === 'string' ? obj.studentName.trim() : '';
   const studentName =
-    typeof obj.studentName === 'string' && obj.studentName.trim()
-      ? obj.studentName.trim()
-      : 'My Study Desk';
+    !rawStudentName ||
+    rawStudentName === 'My Study Desk' ||
+    rawStudentName === 'My StudyDesk'
+      ? 'My Termfolio'
+      : rawStudentName;
   const internships = Array.isArray(obj.internships) ? obj.internships : [];
 
   if (Array.isArray(obj.semesters) && obj.semesters.length > 0) {

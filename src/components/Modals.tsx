@@ -2,8 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
+  CalendarPlus,
   Check,
   Download,
+  FileDown,
   FileUp,
   Pencil,
   Plus,
@@ -2248,9 +2250,12 @@ export const BackupSettingsModal: React.FC<{
   accountEmail?: string | null;
   isSignedIn: boolean;
   syncStatusLabel: string;
+  isExportingPdf: boolean;
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
   onToggleGpaScale: (scale: GpaScale) => void;
+  onExportIcs: () => void;
+  onExportPdf: () => Promise<void> | void;
   onUpdateWorkspaceMeta: (
     studentName: string,
     activeSemesterTitle: string,
@@ -2270,9 +2275,12 @@ export const BackupSettingsModal: React.FC<{
   accountEmail,
   isSignedIn,
   syncStatusLabel,
+  isExportingPdf,
   onSignInGoogle,
   onSignOutGoogle,
   onToggleGpaScale,
+  onExportIcs,
+  onExportPdf,
   onUpdateWorkspaceMeta,
   onAddSemester,
   onRenameSemester,
@@ -2368,7 +2376,7 @@ export const BackupSettingsModal: React.FC<{
 
   const handleSaveSettings = () => {
     onUpdateWorkspaceMeta(
-      studentName.trim() || 'My Study Desk',
+      studentName.trim() || 'My Termfolio',
       semesterTitle.trim().slice(0, 120) || 'Fall 2026',
       gpaScale,
     );
@@ -2736,7 +2744,76 @@ export const BackupSettingsModal: React.FC<{
             </div>
           </div>
 
-          {/* Demo Onboarding, 2627 S1 Planner Preset & Portable JSON Backup */}
+          {/* Exports & Portable JSON Backup */}
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <strong>{t.settings.exportsHeading}</strong>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {t.settings.exportsDesc}
+            </div>
+
+            <input
+              id="input-import-json"
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              style={{ display: 'none' }}
+              onChange={(e) => handleImportJSON(e.target.files?.[0])}
+            />
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                id="btn-settings-export-ics"
+                className="btn"
+                onClick={() => {
+                  onExportIcs();
+                  setFeedback(t.settings.exportedIcsFeedback);
+                }}
+              >
+                <CalendarPlus size={14} /> {t.settings.exportIcs}
+              </button>
+              <button
+                type="button"
+                id="btn-settings-export-pdf"
+                className="btn"
+                disabled={isExportingPdf}
+                onClick={() => {
+                  void Promise.resolve(onExportPdf()).then(() => {
+                    setFeedback(t.settings.exportedPdfFeedback);
+                  });
+                }}
+              >
+                <FileDown size={14} />{' '}
+                {isExportingPdf ? t.settings.exportingPdf : t.settings.exportPdf}
+              </button>
+              <button
+                type="button"
+                id="btn-settings-export-json"
+                className="btn"
+                onClick={handleExportJSON}
+              >
+                <Download size={14} /> {t.settings.exportJson}
+              </button>
+              <button
+                type="button"
+                id="btn-settings-import-json"
+                className="btn"
+                onClick={() => importInputRef.current?.click()}
+              >
+                <FileUp size={14} /> {t.settings.importJson}
+              </button>
+            </div>
+          </div>
+
+          {/* Demo Onboarding, 2627 S1 Planner Preset & Reset */}
           <div
             style={{
               borderTop: '1px solid var(--border-subtle)',
@@ -2750,15 +2827,6 @@ export const BackupSettingsModal: React.FC<{
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
               {t.settings.presetsDesc}
             </div>
-
-            <input
-              id="input-import-json"
-              ref={importInputRef}
-              type="file"
-              accept="application/json,.json"
-              style={{ display: 'none' }}
-              onChange={(e) => handleImportJSON(e.target.files?.[0])}
-            />
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
@@ -2784,16 +2852,6 @@ export const BackupSettingsModal: React.FC<{
               >
                 <Sparkles size={14} /> {t.settings.loadSample}
               </button>
-              <button type="button" className="btn" onClick={handleExportJSON}>
-                <Download size={14} /> {t.settings.exportJson}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => importInputRef.current?.click()}
-              >
-                <FileUp size={14} /> {t.settings.importJson}
-              </button>
               <button
                 type="button"
                 id="btn-settings-clear-all"
@@ -2806,9 +2864,9 @@ export const BackupSettingsModal: React.FC<{
                 <Trash2 size={14} /> {t.settings.clearAll}
               </button>
             </div>
-
-            {feedback && <div className="callout callout-success">{feedback}</div>}
           </div>
+
+          {feedback && <div className="callout callout-success">{feedback}</div>}
         </div>
 
         <div className="modal-footer">
