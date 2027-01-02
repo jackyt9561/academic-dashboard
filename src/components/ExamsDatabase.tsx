@@ -109,9 +109,13 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                   <article key={ex.id} className="mobile-record-card">
                     <div className="mobile-record-top">
                       <div className="mobile-record-badges">
-                        {sub && (
+                        {sub ? (
                           <span className={`badge badge-mono tag-${sub.colorTag}`}>
                             {sub.code}
+                          </span>
+                        ) : (
+                          <span className="badge status-Not-Started">
+                            {t.common.unassigned}
                           </span>
                         )}
                         <span className="badge tag-slate">
@@ -277,16 +281,16 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
             <table className="notion-table notion-table-compact">
               <thead>
                 <tr>
-                  <th>{t.exams.colTitle}</th>
-                  <th>{t.exams.colCategory}</th>
-                  <th>{t.exams.colSubject}</th>
-                  <th>{t.exams.colDateTime}</th>
-                  <th>{t.exams.colVenue}</th>
-                  <th>{t.exams.colCountdown}</th>
-                  <th>{t.exams.colStatus}</th>
-                  <th style={{ textAlign: 'right' }}>{t.exams.colWeight}</th>
-                  <th style={{ textAlign: 'right' }}>{t.exams.colScore}</th>
-                  <th style={{ width: 58 }}></th>
+                  <th className="col-db-title">{t.exams.colTitle}</th>
+                  <th className="col-db-type">{t.exams.colCategory}</th>
+                  <th className="col-db-subject">{t.exams.colSubject}</th>
+                  <th className="col-db-datetime">{t.exams.colDateTime}</th>
+                  <th className="col-db-venue">{t.exams.colVenue}</th>
+                  <th className="col-db-countdown">{t.exams.colCountdown}</th>
+                  <th className="col-db-status">{t.exams.colStatus}</th>
+                  <th className="col-db-weight">{t.exams.colWeight}</th>
+                  <th className="col-db-score">{t.exams.colScore}</th>
+                  <th className="col-db-actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -318,22 +322,24 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
 
                     return (
                       <tr key={ex.id}>
-                        <td className="cell-wrap-title">{ex.title}</td>
-                        <td>
+                        <td className="cell-wrap-title col-db-title">{ex.title}</td>
+                        <td className="col-db-type">
                           <span className="badge tag-slate">
                             {formatExamType(ex.examType, lang)}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-db-subject">
                           {sub ? (
                             <span className={`badge badge-mono tag-${sub.colorTag}`}>
                               {sub.code}
                             </span>
                           ) : (
-                            '—'
+                            <span className="badge status-Not-Started">
+                              {t.common.unassigned}
+                            </span>
                           )}
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
+                        <td className="col-db-datetime">
                           <strong>{formatShortDate(ex.date, lang)}</strong>
                           {ex.startTime && (
                             <span
@@ -348,15 +354,15 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             </span>
                           )}
                         </td>
-                        <td>{ex.venue || t.common.tba}</td>
-                        <td>
+                        <td className="col-db-venue">{ex.venue || t.common.tba}</td>
+                        <td className="col-db-countdown">
                           <span className={`badge badge-mono ${countdownClass}`}>
                             {ex.status === 'Completed'
                               ? formatExamStatus('Completed', lang)
                               : countdown.label}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-db-status">
                           <select
                             aria-label={t.exams.statusAria(ex.title)}
                             className={`inline-select status-${ex.status}`}
@@ -374,60 +380,60 @@ export const ExamsDatabase: React.FC<ExamsDatabaseProps> = ({
                             ))}
                           </select>
                         </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step={0.5}
-                            aria-label={t.exams.weightAria(ex.title)}
-                            className="inline-number-input inline-num-compact"
-                            value={ex.scoreWeight}
-                            onChange={(e) =>
-                              onUpdateExam(ex.id, {
-                                scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                          />
-                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                            %
-                          </span>
+                        <td className="col-db-weight">
+                          <div className="inline-weight-group">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.5}
+                              aria-label={t.exams.weightAria(ex.title)}
+                              className="inline-number-input inline-num-compact"
+                              value={ex.scoreWeight}
+                              onChange={(e) =>
+                                onUpdateExam(ex.id, {
+                                  scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                            />
+                            <span className="inline-num-unit">%</span>
+                          </div>
                         </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <input
-                            type="number"
-                            min={0}
-                            step={0.5}
-                            placeholder="—"
-                            aria-label={t.exams.earnedAria(ex.title)}
-                            className="inline-number-input inline-num-compact"
-                            value={ex.earnedScore ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onUpdateExam(ex.id, {
-                                earnedScore:
-                                  val === '' ? null : Math.max(0, Number(val)),
-                              });
-                            }}
-                          />
-                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                            /
-                          </span>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            aria-label={t.exams.maxAria(ex.title)}
-                            className="inline-number-input inline-num-max"
-                            value={ex.maxScore}
-                            onChange={(e) =>
-                              onUpdateExam(ex.id, {
-                                maxScore: Math.max(1, Number(e.target.value) || 100),
-                              })
-                            }
-                          />
+                        <td className="col-db-score">
+                          <div className="inline-score-group">
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.5}
+                              placeholder="—"
+                              aria-label={t.exams.earnedAria(ex.title)}
+                              className="inline-number-input inline-num-compact"
+                              value={ex.earnedScore ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdateExam(ex.id, {
+                                  earnedScore:
+                                    val === '' ? null : Math.max(0, Number(val)),
+                                });
+                              }}
+                            />
+                            <span className="inline-score-sep">/</span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              aria-label={t.exams.maxAria(ex.title)}
+                              className="inline-number-input inline-num-max"
+                              value={ex.maxScore}
+                              onChange={(e) =>
+                                onUpdateExam(ex.id, {
+                                  maxScore: Math.max(1, Number(e.target.value) || 100),
+                                })
+                              }
+                            />
+                          </div>
                         </td>
-                        <td>
+                        <td className="col-db-actions">
                           <div className="row-actions-compact">
                             <button
                               type="button"

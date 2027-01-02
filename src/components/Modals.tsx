@@ -660,7 +660,7 @@ export const AssignmentModal: React.FC<{
   const { lang, t } = useLanguage();
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
+    editing ? editing.subjectId : defaultSubjectId || '',
   );
   const [workType, setWorkType] = useState<AssignmentWorkType>(
     editing?.workType || 'Individual',
@@ -978,7 +978,7 @@ export const ExamModal: React.FC<{
   const { lang, t } = useLanguage();
   const [title, setTitle] = useState(editing?.title || '');
   const [subjectId, setSubjectId] = useState(
-    editing ? editing.subjectId : defaultSubjectId || subjects[0]?.id || '',
+    editing ? editing.subjectId : defaultSubjectId || '',
   );
   const [examType, setExamType] = useState<ExamType>(editing?.examType || 'Midterm');
   const [date, setDate] = useState(editing?.date || toISODateOffset(14));
@@ -1911,8 +1911,8 @@ export const WeightsManagerModal: React.FC<{
                       <tr>
                         <th>{t.modals.weights.colAssessment}</th>
                         <th>{t.modals.weights.colKind}</th>
-                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colWeight}</th>
-                        <th style={{ textAlign: 'right' }}>{t.modals.weights.colActual}</th>
+                        <th className="col-db-weight">{t.modals.weights.colWeight}</th>
+                        <th className="col-db-score">{t.modals.weights.colActual}</th>
                         <th style={{ textAlign: 'right' }}>{t.modals.weights.colWhatIf}</th>
                         <th style={{ textAlign: 'right' }}>{t.modals.weights.colWeightedPts}</th>
                       </tr>
@@ -1952,68 +1952,72 @@ export const WeightsManagerModal: React.FC<{
                                     )}
                                   </span>
                                 </td>
-                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    step={0.5}
-                                    aria-label={t.modals.weights.weightAria(a.title)}
-                                    className="inline-number-input inline-num-compact"
-                                    value={a.scoreWeight}
-                                    onChange={(e) => {
-                                      setConfirmOver100(false);
-                                      setAsgDrafts((prev) => ({
-                                        ...prev,
-                                        [a.id]: {
-                                          ...prev[a.id],
-                                          scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                        },
-                                      }));
-                                    }}
-                                  />
-                                  %
+                                <td className="col-db-weight">
+                                  <div className="inline-weight-group">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      step={0.5}
+                                      aria-label={t.modals.weights.weightAria(a.title)}
+                                      className="inline-number-input inline-num-compact"
+                                      value={a.scoreWeight}
+                                      onChange={(e) => {
+                                        setConfirmOver100(false);
+                                        setAsgDrafts((prev) => ({
+                                          ...prev,
+                                          [a.id]: {
+                                            ...prev[a.id],
+                                            scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                          },
+                                        }));
+                                      }}
+                                    />
+                                    <span className="inline-num-unit">%</span>
+                                  </div>
                                 </td>
-                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step={0.5}
-                                    placeholder="—"
-                                    aria-label={t.modals.weights.actualAria(a.title)}
-                                    className="inline-number-input inline-num-compact"
-                                    value={a.earnedScore ?? ''}
-                                    onChange={(e) =>
-                                      setAsgDrafts((prev) => ({
-                                        ...prev,
-                                        [a.id]: {
-                                          ...prev[a.id],
-                                          earnedScore:
-                                            e.target.value === ''
-                                              ? null
-                                              : Math.max(0, Number(e.target.value)),
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  /
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    step={1}
-                                    aria-label={t.modals.weights.maxAria(a.title)}
-                                    className="inline-number-input inline-num-max"
-                                    value={a.maxScore}
-                                    onChange={(e) =>
-                                      setAsgDrafts((prev) => ({
-                                        ...prev,
-                                        [a.id]: {
-                                          ...prev[a.id],
-                                          maxScore: Math.max(1, Number(e.target.value) || 100),
-                                        },
-                                      }))
-                                    }
-                                  />
+                                <td className="col-db-score">
+                                  <div className="inline-score-group">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={0.5}
+                                      placeholder="—"
+                                      aria-label={t.modals.weights.actualAria(a.title)}
+                                      className="inline-number-input inline-num-compact"
+                                      value={a.earnedScore ?? ''}
+                                      onChange={(e) =>
+                                        setAsgDrafts((prev) => ({
+                                          ...prev,
+                                          [a.id]: {
+                                            ...prev[a.id],
+                                            earnedScore:
+                                              e.target.value === ''
+                                                ? null
+                                                : Math.max(0, Number(e.target.value)),
+                                          },
+                                        }))
+                                      }
+                                    />
+                                    <span className="inline-score-sep">/</span>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      aria-label={t.modals.weights.maxAria(a.title)}
+                                      className="inline-number-input inline-num-max"
+                                      value={a.maxScore}
+                                      onChange={(e) =>
+                                        setAsgDrafts((prev) => ({
+                                          ...prev,
+                                          [a.id]: {
+                                            ...prev[a.id],
+                                            maxScore: Math.max(1, Number(e.target.value) || 100),
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </div>
                                 </td>
                                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input
@@ -2076,68 +2080,72 @@ export const WeightsManagerModal: React.FC<{
                                     {formatExamType(ex.examType, lang)}
                                   </span>
                                 </td>
-                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    step={0.5}
-                                    aria-label={t.modals.weights.weightAria(ex.title)}
-                                    className="inline-number-input inline-num-compact"
-                                    value={ex.scoreWeight}
-                                    onChange={(e) => {
-                                      setConfirmOver100(false);
-                                      setExamDrafts((prev) => ({
-                                        ...prev,
-                                        [ex.id]: {
-                                          ...prev[ex.id],
-                                          scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                                        },
-                                      }));
-                                    }}
-                                  />
-                                  %
+                                <td className="col-db-weight">
+                                  <div className="inline-weight-group">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      step={0.5}
+                                      aria-label={t.modals.weights.weightAria(ex.title)}
+                                      className="inline-number-input inline-num-compact"
+                                      value={ex.scoreWeight}
+                                      onChange={(e) => {
+                                        setConfirmOver100(false);
+                                        setExamDrafts((prev) => ({
+                                          ...prev,
+                                          [ex.id]: {
+                                            ...prev[ex.id],
+                                            scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                          },
+                                        }));
+                                      }}
+                                    />
+                                    <span className="inline-num-unit">%</span>
+                                  </div>
                                 </td>
-                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step={0.5}
-                                    placeholder="—"
-                                    aria-label={t.modals.weights.actualAria(ex.title)}
-                                    className="inline-number-input inline-num-compact"
-                                    value={ex.earnedScore ?? ''}
-                                    onChange={(e) =>
-                                      setExamDrafts((prev) => ({
-                                        ...prev,
-                                        [ex.id]: {
-                                          ...prev[ex.id],
-                                          earnedScore:
-                                            e.target.value === ''
-                                              ? null
-                                              : Math.max(0, Number(e.target.value)),
-                                        },
-                                      }))
-                                    }
-                                  />
-                                  /
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    step={1}
-                                    aria-label={t.modals.weights.maxAria(ex.title)}
-                                    className="inline-number-input inline-num-max"
-                                    value={ex.maxScore}
-                                    onChange={(e) =>
-                                      setExamDrafts((prev) => ({
-                                        ...prev,
-                                        [ex.id]: {
-                                          ...prev[ex.id],
-                                          maxScore: Math.max(1, Number(e.target.value) || 100),
-                                        },
-                                      }))
-                                    }
-                                  />
+                                <td className="col-db-score">
+                                  <div className="inline-score-group">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={0.5}
+                                      placeholder="—"
+                                      aria-label={t.modals.weights.actualAria(ex.title)}
+                                      className="inline-number-input inline-num-compact"
+                                      value={ex.earnedScore ?? ''}
+                                      onChange={(e) =>
+                                        setExamDrafts((prev) => ({
+                                          ...prev,
+                                          [ex.id]: {
+                                            ...prev[ex.id],
+                                            earnedScore:
+                                              e.target.value === ''
+                                                ? null
+                                                : Math.max(0, Number(e.target.value)),
+                                          },
+                                        }))
+                                      }
+                                    />
+                                    <span className="inline-score-sep">/</span>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      aria-label={t.modals.weights.maxAria(ex.title)}
+                                      className="inline-number-input inline-num-max"
+                                      value={ex.maxScore}
+                                      onChange={(e) =>
+                                        setExamDrafts((prev) => ({
+                                          ...prev,
+                                          [ex.id]: {
+                                            ...prev[ex.id],
+                                            maxScore: Math.max(1, Number(e.target.value) || 100),
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </div>
                                 </td>
                                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   <input

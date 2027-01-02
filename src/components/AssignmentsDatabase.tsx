@@ -489,18 +489,18 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
             <table className="notion-table notion-table-compact">
               <thead>
                 <tr>
-                  <th>{t.assignments.colTitle}</th>
-                  <th>{t.assignments.colType}</th>
-                  <th>{t.assignments.colSubject}</th>
-                  <th>{t.assignments.colPostDate}</th>
-                  <th>{t.assignments.colDueDate}</th>
-                  <th>{t.assignments.colTimeRemaining}</th>
-                  <th>{t.assignments.colUrgency}</th>
-                  <th>{t.assignments.colStatus}</th>
-                  <th style={{ textAlign: 'right' }}>{t.assignments.colWeight}</th>
-                  <th style={{ textAlign: 'right' }}>{t.assignments.colScore}</th>
-                  <th>{t.assignments.colCalendar}</th>
-                  <th style={{ width: 58 }}></th>
+                  <th className="col-db-title">{t.assignments.colTitle}</th>
+                  <th className="col-db-type">{t.assignments.colType}</th>
+                  <th className="col-db-subject">{t.assignments.colSubject}</th>
+                  <th className="col-db-date">{t.assignments.colPostDate}</th>
+                  <th className="col-db-date">{t.assignments.colDueDate}</th>
+                  <th className="col-db-countdown">{t.assignments.colTimeRemaining}</th>
+                  <th className="col-db-urgency">{t.assignments.colUrgency}</th>
+                  <th className="col-db-status">{t.assignments.colStatus}</th>
+                  <th className="col-db-weight">{t.assignments.colWeight}</th>
+                  <th className="col-db-score">{t.assignments.colScore}</th>
+                  <th className="col-db-calendar">{t.assignments.colCalendar}</th>
+                  <th className="col-db-actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -533,8 +533,8 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
 
                     return (
                       <tr key={item.id}>
-                        <td className="cell-wrap-title">{item.title}</td>
-                        <td>
+                        <td className="cell-wrap-title col-db-title">{item.title}</td>
+                        <td className="col-db-type">
                           <span className="badge status-Not-Started">
                             {item.workType === 'Group' ? (
                               <Users size={11} />
@@ -544,7 +544,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             {formatWorkType(item.workType, lang)}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-db-subject">
                           {sub ? (
                             <span className={`badge badge-mono tag-${sub.colorTag}`}>
                               {sub.code}
@@ -556,22 +556,22 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                           )}
                         </td>
                         <td
+                          className="col-db-date"
                           style={{
-                            whiteSpace: 'nowrap',
                             color: 'var(--text-secondary)',
                           }}
                         >
                           {formatShortDate(item.postDate, lang)}
                         </td>
-                        <td style={{ whiteSpace: 'nowrap', fontWeight: 500 }}>
+                        <td className="col-db-date" style={{ fontWeight: 500 }}>
                           {formatShortDate(item.pushDate, lang)}
                         </td>
-                        <td>
+                        <td className="col-db-countdown">
                           <span className={`badge badge-mono ${countdownClass}`}>
                             {countdown.label}
                           </span>
                         </td>
-                        <td>
+                        <td className="col-db-urgency">
                           <select
                             aria-label={t.assignments.urgencyAria(item.title)}
                             className={`inline-select urgency-${item.urgency}`}
@@ -589,7 +589,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             ))}
                           </select>
                         </td>
-                        <td>
+                        <td className="col-db-status">
                           <select
                             aria-label={t.assignments.statusAria(item.title)}
                             className={`inline-select status-${item.status.replace(/\s+/g, '-')}`}
@@ -607,60 +607,60 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             ))}
                           </select>
                         </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step={0.5}
-                            aria-label={t.assignments.weightAria(item.title)}
-                            className="inline-number-input inline-num-compact"
-                            value={item.scoreWeight}
-                            onChange={(e) =>
-                              onUpdateAssignment(item.id, {
-                                scoreWeight: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                          />
-                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                            %
-                          </span>
+                        <td className="col-db-weight">
+                          <div className="inline-weight-group">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.5}
+                              aria-label={t.assignments.weightAria(item.title)}
+                              className="inline-number-input inline-num-compact"
+                              value={item.scoreWeight}
+                              onChange={(e) =>
+                                onUpdateAssignment(item.id, {
+                                  scoreWeight: Math.max(0, Number(e.target.value) || 0),
+                                })
+                              }
+                            />
+                            <span className="inline-num-unit">%</span>
+                          </div>
                         </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <input
-                            type="number"
-                            min={0}
-                            step={0.5}
-                            placeholder="—"
-                            aria-label={t.assignments.earnedAria(item.title)}
-                            className="inline-number-input inline-num-compact"
-                            value={item.earnedScore ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onUpdateAssignment(item.id, {
-                                earnedScore:
-                                  val === '' ? null : Math.max(0, Number(val)),
-                              });
-                            }}
-                          />
-                          <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                            /
-                          </span>
-                          <input
-                            type="number"
-                            min={1}
-                            step={1}
-                            aria-label={t.assignments.maxAria(item.title)}
-                            className="inline-number-input inline-num-max"
-                            value={item.maxScore}
-                            onChange={(e) =>
-                              onUpdateAssignment(item.id, {
-                                maxScore: Math.max(1, Number(e.target.value) || 100),
-                              })
-                            }
-                          />
+                        <td className="col-db-score">
+                          <div className="inline-score-group">
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.5}
+                              placeholder="—"
+                              aria-label={t.assignments.earnedAria(item.title)}
+                              className="inline-number-input inline-num-compact"
+                              value={item.earnedScore ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdateAssignment(item.id, {
+                                  earnedScore:
+                                    val === '' ? null : Math.max(0, Number(val)),
+                                });
+                              }}
+                            />
+                            <span className="inline-score-sep">/</span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              aria-label={t.assignments.maxAria(item.title)}
+                              className="inline-number-input inline-num-max"
+                              value={item.maxScore}
+                              onChange={(e) =>
+                                onUpdateAssignment(item.id, {
+                                  maxScore: Math.max(1, Number(e.target.value) || 100),
+                                })
+                              }
+                            />
+                          </div>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
+                        <td className="col-db-calendar">
                           <div className="gcal-cell-group">
                             <button
                               type="button"
@@ -706,7 +706,7 @@ export const AssignmentsDatabase: React.FC<AssignmentsDatabaseProps> = ({
                             )}
                           </div>
                         </td>
-                        <td>
+                        <td className="col-db-actions">
                           <div className="row-actions-compact">
                             <button
                               type="button"
